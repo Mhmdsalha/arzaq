@@ -1,22 +1,58 @@
-name: Security Audit
+name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  audit:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: arzaq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Placeholder values. No real service is contacted.
+    env:
+      DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/arzaq_test
+      TEST_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/arzaq_test
+      NEXTAUTH_SECRET: ci-only-secret-0123456789-0123456789
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      CLOUDFLARE_ACCOUNT_ID: ci
+      CLOUDFLARE_R2_ACCESS_KEY_ID: ci
+      CLOUDFLARE_R2_SECRET_ACCESS_KEY: ci
+      CLOUDFLARE_R2_BUCKET_NAME: ci
+      CLOUDFLARE_R2_PUBLIC_URL: https://images.example.com
+      NEXT_TELEMETRY_DISABLED: 1
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
 
       - run: npm ci
       - run: npm audit --audit-level=high
-      - run: npx tsc --noEmit
-      - run: npx eslint src --max-warnings=0
+      - run: npm run typecheck
+      - run: npm run lint -- --max-warnings=0
+      - run: npm test
+      - run: npm run test:db
+      - run: npm run build
