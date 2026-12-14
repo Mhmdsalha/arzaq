@@ -1,35 +1,39 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { Redis } from "@upstash/redis";
 
+import { buildContentSecurityPolicy } from "@/lib/content-security-policy";
+import { incrementCounter } from "@/lib/counterStore";
 import { env } from "@/lib/env";
+import { getRequestIp } from "@/lib/getClientIdentifier";
 import { getAuthRedirect } from "@/lib/redirects";
 
 type SessionToken = {
+  sub?: string;
   role?: "USER" | "ADMIN";
   accountType?: "CLIENT" | "PROVIDER";
 };
 
-const API_RATE_LIMIT = 100;
+// Signed-in people are counted by account. Visitors are counted by address, with a higher limit,
+// because many people in Gaza share one public IP.
+const API_USER_LIMIT = 120;
+const API_IP_LIMIT = 300;
 const API_RATE_WINDOW_SECONDS = 60;
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname.startsWith("/api/")) {
-    const rateLimitedResponse = await enforceApiRateLimit(request);
-
-    if (rateLimitedResponse) {
-      return rateLimitedResponse;
-    }
-  }
-
-  if (pathname.startsWith("/api/") && isMutatingRequest(request) && !isAllowedApiOrigin(request)) {
-    return NextResponse.json({ error: "طلب غير مصرح به" }, { status: 403 });
-  }
-
   const token = await getSessionToken(request);
+
+  if (pathname.startsWith("/api/")) {
+    if (isMutatingRequest(request) && !isAllowedApiOrigin(request)) {
+      return NextResponse.json({ error: "طلب غير مصرح به" }, { status: 403 });
+    }
+
+    return (await enforceApiRateLimit(request, token?.sub)) ?? NextResponse.next();
+  }
+
+  const page = createPageResponder(request);
   const isAuthenticated = Boolean(token);
   const isAdmin = token?.role === "ADMIN";
   const accountType = token?.accountType === "PROVIDER" ? "PROVIDER" : "CLIENT";
@@ -40,32 +44,18 @@ export default async function proxy(request: NextRequest) {
   );
 
   if (isSecretAdminPath) {
-    if (await isAdminBlocked(request)) {
-      return notFoundResponse(request);
-    }
-
     if (!isAllowedAdminIp(request) || !isAdmin) {
-      void logAdminAccessAttempt(request);
-      return notFoundResponse(request);
+      return page.notFound();
     }
 
-    return NextResponse.rewrite(
-      new URL(`/admin${pathname.slice(secretAdminPrefix!.length)}${request.nextUrl.search}`, request.url),
+    return page.rewrite(
+      `/admin${pathname.slice(secretAdminPrefix!.length)}${request.nextUrl.search}`,
     );
   }
 
   if (pathname.startsWith("/admin")) {
-    if (await isAdminBlocked(request)) {
-      return notFoundResponse(request);
-    }
-
-    if (!isAllowedAdminIp(request) || !isAdmin) {
-      void logAdminAccessAttempt(request);
-      return notFoundResponse(request);
-    }
-
-    if (secretAdminPrefix) {
-      return notFoundResponse(request);
+    if (secretAdminPrefix || !isAllowedAdminIp(request) || !isAdmin) {
+      return page.notFound();
     }
   }
 
@@ -81,13 +71,39 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard?error=provider_cannot_post", request.url));
   }
 
-  return NextResponse.next();
+  return page.next();
 }
 
-function notFoundResponse(request: NextRequest) {
-  return NextResponse.rewrite(new URL("/not-found", request.url), {
-    status: 404,
+/** Builds page responses that carry a fresh script nonce, for the browser and for the renderer. */
+function createPageResponder(request: NextRequest) {
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const policy = buildContentSecurityPolicy({
+    nonce,
+    imageOrigin: new URL(env.CLOUDFLARE_R2_PUBLIC_URL).origin,
+    isDevelopment: process.env.NODE_ENV === "development",
   });
+  const headers = new Headers(request.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", policy);
+
+  const withPolicy = (response: NextResponse) => {
+    response.headers.set("Content-Security-Policy", policy);
+
+    return response;
+  };
+
+  return {
+    next: () => withPolicy(NextResponse.next({ request: { headers } })),
+    rewrite: (path: string) =>
+      withPolicy(NextResponse.rewrite(new URL(path, request.url), { request: { headers } })),
+    notFound: () =>
+      withPolicy(
+        NextResponse.rewrite(new URL("/not-found", request.url), {
+          status: 404,
+          request: { headers },
+        }),
+      ),
+  };
 }
 
 function isMutatingRequest(request: NextRequest) {
@@ -145,12 +161,6 @@ async function getSessionToken(request: NextRequest) {
   }
 }
 
-function getClientIp(request: NextRequest) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? request.headers.get("x-real-ip")
-    ?? "unknown";
-}
-
 function getAllowedAdminIps() {
   return (env.ADMIN_ALLOWED_IPS ?? "")
     .split(",")
@@ -171,91 +181,32 @@ function isAllowedAdminIp(request: NextRequest) {
     return true;
   }
 
-  return allowedIps.includes(getClientIp(request));
+  return allowedIps.includes(getRequestIp(request.headers));
 }
 
-function getAdminRedis() {
-  const url = env.UPSTASH_REDIS_REST_URL;
-  const token = env.UPSTASH_REDIS_REST_TOKEN;
+async function enforceApiRateLimit(request: NextRequest, userId: string | undefined) {
+  const limit = userId ? API_USER_LIMIT : API_IP_LIMIT;
+  const { count, ttlSeconds } = await incrementCounter(
+    `arzaq:api-rate:${userId ? `user:${userId}` : `ip:${getRequestIp(request.headers)}`}`,
+    API_RATE_WINDOW_SECONDS,
+  );
 
-  if (!url || !token) {
+  if (count <= limit) {
     return null;
   }
 
-  return new Redis({ url, token });
-}
-
-async function enforceApiRateLimit(request: NextRequest) {
-  const redis = getAdminRedis();
-
-  if (!redis) {
-    return null;
-  }
-
-  const clientIp = getClientIp(request);
-  const redisKey = `arzaq:api-rate:${clientIp}`;
-
-  try {
-    const count = await redis.incr(redisKey);
-
-    if (Number(count) === 1) {
-      await redis.expire(redisKey, API_RATE_WINDOW_SECONDS);
-    }
-
-    const ttl = await redis.ttl(redisKey).catch(() => API_RATE_WINDOW_SECONDS);
-    const resetSeconds = ttl > 0 ? ttl : API_RATE_WINDOW_SECONDS;
-
-    if (Number(count) <= API_RATE_LIMIT) {
-      return null;
-    }
-
-    const resetAt = Math.floor(Date.now() / 1000) + resetSeconds;
-
-    return NextResponse.json(
-      { error: "طلبات كثيرة جداً، حاول لاحقاً" },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(resetSeconds),
-          "X-RateLimit-Limit": String(API_RATE_LIMIT),
-          "X-RateLimit-Remaining": "0",
-          "X-RateLimit-Reset": String(resetAt),
-        },
+  return NextResponse.json(
+    { error: "طلبات كثيرة جداً، حاول لاحقاً" },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(ttlSeconds),
+        "X-RateLimit-Limit": String(limit),
+        "X-RateLimit-Remaining": "0",
+        "X-RateLimit-Reset": String(Math.floor(Date.now() / 1000) + ttlSeconds),
       },
-    );
-  } catch {
-    return null;
-  }
-}
-
-async function isAdminBlocked(request: NextRequest) {
-  const redis = getAdminRedis();
-
-  if (!redis) {
-    return false;
-  }
-
-  const blocked = await redis.get(`arzaq:admin-blocked:${getClientIp(request)}`).catch(() => null);
-
-  return blocked === "1";
-}
-
-async function logAdminAccessAttempt(request: NextRequest) {
-  const redis = getAdminRedis();
-
-  if (!redis) {
-    return;
-  }
-
-  const clientIp = getClientIp(request);
-  const attemptKey = `arzaq:admin-attempt:${clientIp}`;
-  const attempts = await redis.incr(attemptKey).catch(() => 0);
-
-  await redis.expire(attemptKey, 60 * 60).catch(() => undefined);
-
-  if (Number(attempts) >= 10) {
-    await redis.setex(`arzaq:admin-blocked:${clientIp}`, 24 * 60 * 60, "1").catch(() => undefined);
-  }
+    },
+  );
 }
 
 export const config = {

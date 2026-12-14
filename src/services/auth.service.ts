@@ -17,7 +17,11 @@ export type AuthUser = Pick<
   | "accountType"
   | "isVerified"
   | "isBanned"
+  | "sessionVersion"
 >;
+
+export const MAX_CODE_ATTEMPTS = 5;
+const MAX_CODES_PER_HOUR = 5;
 
 export type SafeAuthUser = {
   id: string;
@@ -210,20 +214,37 @@ export async function verifyEmailCode(input: { email: string; code: string }) {
     },
   });
 
-  if (!token || !safeCompare(token.codeHash, hashVerificationCode(input.code))) {
+  // The attempt is counted before the comparison, so parallel guesses cannot pass the limit.
+  const attempt = token
+    ? await prisma.emailVerificationToken.updateMany({
+        where: { id: token.id, usedAt: null, attempts: { lt: MAX_CODE_ATTEMPTS } },
+        data: { attempts: { increment: 1 } },
+      })
+    : null;
+
+  if (
+    !token ||
+    !attempt?.count ||
+    !safeCompare(token.codeHash, hashVerificationCode(input.code))
+  ) {
     throw new Error("رمز التحقق غير صحيح أو منتهي");
   }
 
-  await prisma.$transaction([
-    prisma.user.update({
+  await prisma.$transaction(async (tx) => {
+    const used = await tx.emailVerificationToken.updateMany({
+      where: { id: token.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    if (used.count === 0) {
+      throw new Error("رمز التحقق غير صحيح أو منتهي");
+    }
+
+    await tx.user.update({
       where: { id: user.id },
       data: { isVerified: true },
-    }),
-    prisma.emailVerificationToken.update({
-      where: { id: token.id },
-      data: { usedAt: new Date() },
-    }),
-  ]);
+    });
+  });
 
   return user.id;
 }
@@ -242,6 +263,14 @@ export async function resendEmailVerificationCode(email: string) {
   });
 
   if (!user || user.isVerified) {
+    return null;
+  }
+
+  const recentCodes = await prisma.emailVerificationToken.count({
+    where: { userId: user.id, createdAt: { gt: oneHourAgo() } },
+  });
+
+  if (recentCodes >= MAX_CODES_PER_HOUR) {
     return null;
   }
 
@@ -277,6 +306,15 @@ export async function createPasswordResetCode(identifier: string) {
   const user = await findUserByIdentifier(identifier);
 
   if (!user || user.isBanned || !user.email) {
+    return null;
+  }
+
+  // Kept in the database on purpose: it holds even when Redis is not available.
+  const recentCodes = await prisma.passwordResetToken.count({
+    where: { userId: user.id, createdAt: { gt: oneHourAgo() } },
+  });
+
+  if (recentCodes >= MAX_CODES_PER_HOUR) {
     return null;
   }
 
@@ -343,22 +381,44 @@ export async function resetPassword(input: { email: string; code: string; passwo
     },
   });
 
-  if (!resetToken || !safeCompare(resetToken.token, hashPasswordResetCode(user.id, input.code))) {
+  // The attempt is counted before the comparison, so parallel guesses cannot pass the limit.
+  const attempt = resetToken
+    ? await prisma.passwordResetToken.updateMany({
+        where: { id: resetToken.id, usedAt: null, attempts: { lt: MAX_CODE_ATTEMPTS } },
+        data: { attempts: { increment: 1 } },
+      })
+    : null;
+
+  if (
+    !resetToken ||
+    !attempt?.count ||
+    !safeCompare(resetToken.token, hashPasswordResetCode(user.id, input.code))
+  ) {
     throw new Error("رمز إعادة التعيين غير صحيح أو منتهي");
   }
 
   const passwordHash = await hash(input.password, 12);
 
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash },
-    }),
-    prisma.passwordResetToken.update({
-      where: { id: resetToken.id },
+  await prisma.$transaction(async (tx) => {
+    const used = await tx.passwordResetToken.updateMany({
+      where: { id: resetToken.id, usedAt: null },
       data: { usedAt: new Date() },
-    }),
-  ]);
+    });
+
+    if (used.count === 0) {
+      throw new Error("رمز إعادة التعيين غير صحيح أو منتهي");
+    }
+
+    await tx.user.update({
+      where: { id: user.id },
+      // Signs out every device that was using the old password.
+      data: { passwordHash, sessionVersion: { increment: 1 } },
+    });
+  });
+}
+
+function oneHourAgo() {
+  return new Date(Date.now() - 60 * 60 * 1000);
 }
 
 export function toSafeAuthUser(user: AuthUser): SafeAuthUser {

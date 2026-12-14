@@ -12,6 +12,7 @@ export function OffersList(
         variant: "received";
         offers: ReceivedOfferItem[];
         jobId: string;
+        isJobCompleted: boolean;
       },
 ) {
   if (props.offers.length === 0) {
@@ -40,7 +41,13 @@ export function OffersList(
   return (
     <div className="grid gap-4">
       {props.offers.map((offer) => (
-        <OfferCard key={offer.id} variant="received" offer={offer} jobId={props.jobId} />
+        <OfferCard
+          key={offer.id}
+          variant="received"
+          offer={offer}
+          jobId={props.jobId}
+          isJobCompleted={props.isJobCompleted}
+        />
       ))}
     </div>
   );

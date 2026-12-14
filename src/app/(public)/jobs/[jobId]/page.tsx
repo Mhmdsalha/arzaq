@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { JobDetails } from "@/components/jobs/job-details";
+import { JsonLd } from "@/components/shared/json-ld";
 import { PageHeader } from "@/components/shared/page-header";
 import { auth } from "@/lib/auth";
 import { absoluteUrl, createPageMetadata, truncateDescription } from "@/lib/seo";
@@ -75,11 +76,7 @@ export default async function JobDetailsPage({ params }: { params: Promise<{ job
 
   return (
     <main>
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jobJsonLd) }}
-      />
+      <JsonLd data={jobJsonLd} />
       <PageHeader
         title={job.title}
         description="تفاصيل الطلب وطريقة التواصل مع صاحب الطلب."

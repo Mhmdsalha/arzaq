@@ -9,7 +9,7 @@ import { logAudit } from "@/lib/audit";
 import { auth } from "@/lib/auth";
 import { requireAdmin, requireNotBanned } from "@/lib/authGuards";
 import { rateLimiters } from "@/lib/rateLimit";
-import { sanitizeText, sanitizeUrl } from "@/lib/sanitize";
+import { sanitizeText } from "@/lib/sanitize";
 import {
   approveStorePlanPaymentRequest,
   createStorePlanPaymentRequest,
@@ -22,7 +22,7 @@ const paymentMethodSchema = z.enum(["BANK_OF_PALESTINE", "PAYPAL", "JAWAL_PAY"])
 const createPaymentRequestSchema = z.object({
   targetPlan: paidPlanSchema,
   method: paymentMethodSchema,
-  proofUrl: z.string().trim().url("إشعار الدفع مطلوب"),
+  proofKey: z.string().trim().min(1, "إشعار الدفع مطلوب").max(300, "إشعار الدفع غير صحيح"),
   payerName: z.string().trim().max(100, "اسم المحول لا يتجاوز 100 حرف").optional(),
   reference: z.string().trim().max(100, "رقم العملية لا يتجاوز 100 حرف").optional(),
   note: z.string().trim().max(500, "الملاحظة لا تتجاوز 500 حرف").optional(),
@@ -31,7 +31,7 @@ const createPaymentRequestSchema = z.object({
 export async function createStorePlanPaymentRequestAction(input: {
   targetPlan: StorePlan;
   method: StorePlanPaymentMethod;
-  proofUrl: string;
+  proofKey: string;
   payerName?: string;
   reference?: string;
   note?: string;
@@ -60,7 +60,7 @@ export async function createStorePlanPaymentRequestAction(input: {
     const request = await createStorePlanPaymentRequest(session.user.id, {
       targetPlan: parsed.data.targetPlan,
       method: parsed.data.method,
-      proofUrl: sanitizeUrl(parsed.data.proofUrl),
+      proofKey: parsed.data.proofKey,
       payerName: parsed.data.payerName ? sanitizeText(parsed.data.payerName) : undefined,
       reference: parsed.data.reference ? sanitizeText(parsed.data.reference) : undefined,
       note: parsed.data.note ? sanitizeText(parsed.data.note) : undefined,

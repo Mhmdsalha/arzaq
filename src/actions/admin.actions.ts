@@ -25,7 +25,7 @@ export async function setUserBanAction(userId: string, isBanned: boolean): Promi
   try {
     const session = await requireAdmin();
     await assertAdminActionAllowed(session.user.id);
-    const user = await setUserBanned(sanitizeText(userId), isBanned);
+    const user = await setUserBanned(sanitizeText(userId), isBanned, session.user.id);
 
     revalidatePath("/admin/users");
     logAudit(isBanned ? "BAN_USER" : "UNBAN_USER", {

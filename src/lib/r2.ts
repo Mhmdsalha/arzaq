@@ -12,4 +12,6 @@ export const r2Client = new S3Client({
 });
 
 export const R2_BUCKET = env.CLOUDFLARE_R2_BUCKET_NAME;
+/** Optional bucket without a public URL. Payment proofs go there when it is configured. */
+export const R2_PRIVATE_BUCKET = env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME ?? R2_BUCKET;
 export const R2_PUBLIC_URL = env.CLOUDFLARE_R2_PUBLIC_URL;

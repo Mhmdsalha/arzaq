@@ -3,15 +3,13 @@
 import { AuthError } from "next-auth";
 import type { AccountType } from "@prisma/client";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
+import { getAdminBasePath } from "@/lib/admin-path";
 import { logAudit } from "@/lib/audit";
-import { signOut } from "@/lib/auth";
+import { getLockoutMinutes, signIn, signOut } from "@/lib/auth";
 import { sendEmailVerificationCode, sendPasswordResetCode } from "@/lib/email";
-import {
-  clearLoginLockout,
-  getLoginLockoutMinutes,
-  recordFailedLogin,
-} from "@/lib/loginLockout";
+import { getClientIP } from "@/lib/getClientIdentifier";
 import { isDatabaseConnectionError } from "@/lib/prisma";
 import { rateLimiters } from "@/lib/rateLimit";
 import { getPostLoginRedirect } from "@/lib/redirects";
@@ -35,9 +33,10 @@ import {
   findUserByIdentifier,
   resendEmailVerificationCode,
   resetPassword,
-  validatePassword,
   verifyEmailCode,
 } from "@/services/auth.service";
+
+const TOO_MANY_ATTEMPTS = "تم تجاوز عدد المحاولات المسموح. حاول لاحقاً";
 
 export type ActionResult = {
   ok: boolean;
@@ -53,154 +52,46 @@ export async function loginAction(input: LoginInput, callbackUrl?: string): Prom
     return { ok: false, message: parsed.error.issues[0]?.message ?? "بيانات الدخول غير صحيحة" };
   }
 
-  try {
-    const cleanIdentifier = sanitizeText(parsed.data.identifier);
-    const loginLimit = await rateLimiters.login(cleanIdentifier);
-
-    if (!loginLimit.success) {
-      return {
-        ok: false,
-        message: "تم تجاوز عدد المحاولات المسموح. حاول لاحقاً",
-      };
-    }
-
-    const lockedMinutes = await getLoginLockoutMinutes(cleanIdentifier);
-
-    if (lockedMinutes) {
-      return {
-        ok: false,
-        message: `تم قفل الحساب مؤقتاً. يمكنك المحاولة بعد ${lockedMinutes} دقيقة`,
-      };
-    }
-
-    const user = await findUserByIdentifier(cleanIdentifier);
-    const isValidPassword = user
-      ? await validatePassword(parsed.data.password, user.passwordHash)
-      : false;
-
-    if (!user || user.isBanned || !isValidPassword) {
-      const lockMinutes = await recordFailedLogin(cleanIdentifier);
-      logAudit("LOGIN_FAILED", { metadata: { locked: Boolean(lockMinutes) } });
-
-      if (lockMinutes) {
-        return {
-          ok: false,
-          message: "تم قفل الحساب مؤقتاً بسبب محاولات دخول متعددة. حاول بعد 15 دقيقة",
-        };
-      }
-
-      return { ok: false, message: "بيانات الدخول غير صحيحة" };
-    }
-
-    const redirectTo = getPostLoginRedirect(user.accountType, callbackUrl);
-    await clearLoginLockout(cleanIdentifier);
-    logAudit("LOGIN", { userId: user.id });
-
-    return {
-      ok: true,
-      message: "تم تسجيل الدخول بنجاح",
-      redirectTo,
-    };
-  } catch (error) {
-    if (error instanceof AuthError) {
-      if (isAuthDatabaseError(error)) {
-        return {
-          ok: false,
-          message: "تعذر الاتصال بقاعدة البيانات حالياً، تأكد من إعدادات Neon ثم حاول مرة أخرى",
-        };
-      }
-
-      const cleanIdentifier = sanitizeText(parsed.data.identifier);
-      const lockMinutes = await recordFailedLogin(cleanIdentifier);
-      logAudit("LOGIN_FAILED", { metadata: { locked: Boolean(lockMinutes) } });
-
-      if (lockMinutes) {
-        return {
-          ok: false,
-          message: "تم قفل الحساب مؤقتاً بسبب محاولات دخول متعددة. حاول بعد 15 دقيقة",
-        };
-      }
-
-      return { ok: false, message: "بيانات الدخول غير صحيحة" };
-    }
-
-    throw error;
-  }
-
-  return { ok: true, message: "تم تسجيل الدخول بنجاح", redirectTo: "/dashboard" };
-}
-
-export async function adminLoginAction(input: LoginInput): Promise<ActionResult> {
-  const parsed = loginSchema.safeParse(input);
-
-  if (!parsed.success) {
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "بيانات الدخول غير صحيحة" };
-  }
-
-  const cleanIdentifier = sanitizeText(parsed.data.identifier);
+  const identifier = sanitizeText(parsed.data.identifier);
 
   try {
-    const loginLimit = await rateLimiters.login(`admin:${cleanIdentifier}`);
-
-    if (!loginLimit.success) {
-      return {
-        ok: false,
-        message: "تم تجاوز عدد المحاولات المسموح. حاول لاحقاً",
-      };
-    }
-
-    const lockedMinutes = await getLoginLockoutMinutes(cleanIdentifier);
-
-    if (lockedMinutes) {
-      return {
-        ok: false,
-        message: `تم قفل الحساب مؤقتاً. يمكنك المحاولة بعد ${lockedMinutes} دقيقة`,
-      };
-    }
-
-    const user = await findUserByIdentifier(cleanIdentifier);
-    const isValidPassword = user
-      ? await validatePassword(parsed.data.password, user.passwordHash)
-      : false;
-
-    if (!user || !isValidPassword) {
-      const lockMinutes = await recordFailedLogin(cleanIdentifier);
-      logAudit("LOGIN_FAILED", { metadata: { adminLogin: true, locked: Boolean(lockMinutes) } });
-
-      return {
-        ok: false,
-        message: lockMinutes
-          ? "تم قفل الحساب مؤقتاً بسبب محاولات دخول متعددة. حاول بعد 15 دقيقة"
-          : "بيانات الدخول غير صحيحة",
-      };
-    }
-
-    if (user.isBanned) {
-      return { ok: false, message: "تم تعليق حسابك، تواصل مع الدعم" };
-    }
-
-    if (user.role !== "ADMIN") {
-      return { ok: false, message: "هذا الدخول مخصص لحسابات الإدارة فقط" };
-    }
-
-    await clearLoginLockout(cleanIdentifier);
-    logAudit("LOGIN", {
-      userId: user.id,
-      metadata: { adminLogin: true },
+    // Limits and the password check live in `authorize`, which every login path goes through.
+    await signIn("credentials", {
+      identifier,
+      password: parsed.data.password,
+      redirect: false,
     });
-
-    return {
-      ok: true,
-      message: "تم تسجيل دخول الإدارة بنجاح",
-      redirectTo: "/admin",
-    };
   } catch (error) {
-    if (error instanceof AuthError) {
-      return { ok: false, message: "بيانات الدخول غير صحيحة" };
+    if (!(error instanceof AuthError)) {
+      throw error;
     }
 
-    throw error;
+    if (isAuthDatabaseError(error)) {
+      return { ok: false, message: "تعذر الاتصال بالخدمة حالياً، حاول بعد قليل" };
+    }
+
+    const lockedMinutes = getLockoutMinutes(error);
+    logAudit("LOGIN_FAILED", { metadata: { locked: Boolean(lockedMinutes) } });
+
+    return {
+      ok: false,
+      message: lockedMinutes
+        ? `محاولات دخول كثيرة. يمكنك المحاولة بعد ${lockedMinutes} دقيقة`
+        : "بيانات الدخول غير صحيحة",
+    };
   }
+
+  const user = await findUserByIdentifier(identifier);
+  logAudit("LOGIN", { userId: user?.id });
+
+  return {
+    ok: true,
+    message: "تم تسجيل الدخول بنجاح",
+    redirectTo: getPostLoginRedirect(
+      callbackUrl,
+      user?.role === "ADMIN" ? getAdminBasePath() : undefined,
+    ),
+  };
 }
 
 function isAuthDatabaseError(error: AuthError) {
@@ -227,7 +118,7 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
   const clean = sanitizeRegisterInput(parsed.data);
   const registerLimit = await rateLimiters.register(clean.email || clean.phone);
 
-  if (!registerLimit.success) {
+  if (!registerLimit.success || !(await isAuthAllowedForIp())) {
     return {
       ok: false,
       message: "تم تجاوز عدد محاولات إنشاء الحساب. حاول لاحقاً",
@@ -289,39 +180,39 @@ export async function forgotPasswordAction(input: ForgotPasswordInput): Promise<
   const cleanIdentifier = sanitizeText(parsed.data.identifier);
   const resetLimit = await rateLimiters.passwordReset(cleanIdentifier);
 
-  if (!resetLimit.success) {
-    return {
-      ok: false,
-      message: "تم تجاوز عدد المحاولات المسموح. حاول لاحقاً",
-    };
+  if (!resetLimit.success || !(await isAuthAllowedForIp())) {
+    return { ok: false, message: TOO_MANY_ATTEMPTS };
   }
 
-  const resetCode = await createPasswordResetCode(cleanIdentifier);
+  // Runs after the response, so neither the answer nor its timing shows whether the account exists.
+  after(async () => {
+    try {
+      const resetCode = await createPasswordResetCode(cleanIdentifier);
 
-  if (!resetCode) {
-    return {
-      ok: true,
-      message: "إذا كان الحساب موجوداً، سيتم إرسال رمز إعادة التعيين إلى بريده الإلكتروني.",
-    };
-  }
+      if (!resetCode) {
+        return;
+      }
 
-  const emailResult = await sendPasswordResetCode({
-    to: resetCode.email,
-    name: resetCode.name,
-    code: resetCode.code,
+      const emailResult = await sendPasswordResetCode({
+        to: resetCode.email,
+        name: resetCode.name,
+        code: resetCode.code,
+      });
+
+      if (!emailResult.sent) {
+        console.error("Password reset email was not sent", emailResult.reason);
+      }
+    } catch (error) {
+      console.error("Password reset request failed", error);
+    }
   });
 
-  if (!emailResult.sent) {
-    return {
-      ok: false,
-      message: "تعذر إرسال رمز إعادة التعيين حالياً. تأكد من إعدادات البريد ثم حاول مرة أخرى",
-    };
-  }
+  const email = sanitizeEmail(cleanIdentifier);
 
   return {
     ok: true,
-    message: "تم إرسال رمز إعادة التعيين إلى بريدك الإلكتروني",
-    redirectTo: `/auth/reset-password?email=${encodeURIComponent(resetCode.email)}`,
+    message: "إذا كان الحساب موجوداً، سيصل رمز إعادة التعيين إلى بريده الإلكتروني خلال دقائق.",
+    redirectTo: `/auth/reset-password${email ? `?email=${encodeURIComponent(email)}` : ""}`,
   };
 }
 
@@ -330,6 +221,10 @@ export async function resetPasswordAction(input: ResetPasswordInput): Promise<Ac
 
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "حدث خطأ، حاول مرة أخرى" };
+  }
+
+  if (!(await isCodeAttemptAllowed(parsed.data.email))) {
+    return { ok: false, message: TOO_MANY_ATTEMPTS };
   }
 
   try {
@@ -353,6 +248,10 @@ export async function verifyEmailAction(input: VerifyEmailInput): Promise<Action
 
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "رمز التحقق غير صحيح" };
+  }
+
+  if (!(await isCodeAttemptAllowed(parsed.data.email))) {
+    return { ok: false, message: TOO_MANY_ATTEMPTS };
   }
 
   try {
@@ -388,30 +287,43 @@ export async function resendEmailVerificationAction(email: string): Promise<Acti
     };
   }
 
-  const verification = await resendEmailVerificationCode(parsedEmail.data);
+  after(async () => {
+    try {
+      const verification = await resendEmailVerificationCode(parsedEmail.data);
 
-  if (!verification) {
-    return {
-      ok: true,
-      message: "إذا كان الحساب بحاجة إلى توثيق، سيتم إرسال رمز جديد.",
-    };
-  }
+      if (!verification) {
+        return;
+      }
 
-  const emailResult = await sendEmailVerificationCode({
-    to: parsedEmail.data,
-    name: "مستخدم أرزاق",
-    code: verification.code,
+      const emailResult = await sendEmailVerificationCode({
+        to: parsedEmail.data,
+        name: "مستخدم أرزاق",
+        code: verification.code,
+      });
+
+      if (!emailResult.sent) {
+        console.error("Verification email was not sent", emailResult.reason);
+      }
+    } catch (error) {
+      console.error("Resending the verification code failed", error);
+    }
   });
-
-  if (!emailResult.sent) {
-    return {
-      ok: false,
-      message: "تعذر إرسال رمز التحقق حالياً. تأكد من إعدادات البريد ثم حاول مرة أخرى",
-    };
-  }
 
   return {
     ok: true,
-    message: "تم إرسال رمز تحقق جديد إلى بريدك",
+    message: "إذا كان الحساب بحاجة إلى توثيق، سيصل رمز جديد إلى البريد خلال دقائق.",
   };
+}
+
+async function isAuthAllowedForIp() {
+  return (await rateLimiters.authByIp(await getClientIP())).success;
+}
+
+async function isCodeAttemptAllowed(email: string) {
+  const [byEmail, byIp] = await Promise.all([
+    rateLimiters.codeAttempt(email),
+    isAuthAllowedForIp(),
+  ]);
+
+  return byEmail.success && byIp;
 }

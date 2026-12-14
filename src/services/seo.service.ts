@@ -1,4 +1,5 @@
 import { isDatabaseConnectionError, isDatabaseTemporarilyUnavailable, prisma } from "@/lib/prisma";
+import { notExpired } from "@/services/job-expiry";
 
 export type SitemapEntry = {
   path: string;
@@ -19,6 +20,7 @@ export async function getPublicSitemapEntries(): Promise<{
         where: {
           status: "OPEN",
           deletedAt: null,
+          ...notExpired(),
         },
         orderBy: {
           updatedAt: "desc",

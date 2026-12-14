@@ -2,13 +2,13 @@
 
 import { format } from "date-fns";
 import { ar } from "date-fns/locale";
-import { Edit, Eye, FileText, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, Edit, Eye, FileText, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
-import { closeJobAction, deleteJobAction } from "@/actions/job.actions";
+import { closeJobAction, completeJobAction, deleteJobAction } from "@/actions/job.actions";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -98,24 +98,33 @@ export function MyJobsList({ jobs }: { jobs: UserJobItem[] }) {
   );
 }
 
+const jobActions = {
+  close: {
+    question: "هل تريد إغلاق هذا الطلب؟ لن يتمكن المستخدمون من التقديم عليه.",
+    run: closeJobAction,
+  },
+  complete: {
+    question: "هل أنجز مقدم الخدمة العمل؟ بعد التأكيد يمكن لكل طرف تقييم الآخر.",
+    run: completeJobAction,
+  },
+  delete: {
+    question: "هل تريد حذف هذا الطلب؟ سيتم إخفاؤه من المنصة.",
+    run: deleteJobAction,
+  },
+};
+
 function JobRowActions({ job }: { job: UserJobItem }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const canEdit = ["OPEN", "PENDING_REVIEW", "NEEDS_EDIT"].includes(job.status);
 
-  function runAction(type: "close" | "delete") {
-    const message =
-      type === "close"
-        ? "هل تريد إغلاق هذا الطلب؟ لن يتمكن المستخدمون من التقديم عليه."
-        : "هل تريد حذف هذا الطلب؟ سيتم إخفاؤه من المنصة.";
-
-    if (!window.confirm(message)) {
+  function runAction(type: keyof typeof jobActions) {
+    if (!window.confirm(jobActions[type].question)) {
       return;
     }
 
     startTransition(async () => {
-      const result =
-        type === "close" ? await closeJobAction(job.id) : await deleteJobAction(job.id);
+      const result = await jobActions[type].run(job.id);
 
       if (result.ok) {
         toast.success(result.message);
@@ -149,6 +158,12 @@ function JobRowActions({ job }: { job: UserJobItem }) {
             <FileText className="size-4" />
             عروض المتقدمين
           </Link>
+        </Button>
+      ) : null}
+      {job.status === "IN_PROGRESS" ? (
+        <Button type="button" size="sm" disabled={isPending} onClick={() => runAction("complete")}>
+          <CheckCircle2 className="size-4" />
+          تم الإنجاز
         </Button>
       ) : null}
       {canEdit ? (

@@ -1,9 +1,8 @@
 "use client";
 
 import type { StorePlan, StorePlanPaymentMethod } from "@prisma/client";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, FormEvent, useMemo, useState, useTransition } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState, useTransition } from "react";
 import { Loader2, UploadCloud, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,39 +10,52 @@ import { createStorePlanPaymentRequestAction } from "@/actions/store-plan.action
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { paymentMethodOrder, paymentMethods } from "@/constants/payment-methods";
-import { formatStorePlanPrice, storePlans } from "@/constants/store-plans";
+import { paymentMethods } from "@/constants/payment-methods";
+import {
+  formatStorePlanPrice,
+  STORE_PLAN_DURATION_DAYS,
+  storePlans,
+} from "@/constants/store-plans";
+import type { AvailablePaymentMethod } from "@/lib/payment-details";
 import { uploadPaymentProofImage } from "@/lib/upload-image";
 
 type StorePlanPaymentFormProps = {
   targetPlan: StorePlan;
-  pendingRequest?: {
-    id: string;
-    amountIls: number;
-    method: StorePlanPaymentMethod;
-    proofUrl: string;
-    createdAt: Date;
-  } | null;
+  pendingRequest?: { id: string } | null;
+  methods: AvailablePaymentMethod[];
 };
 
-export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPaymentFormProps) {
+export function StorePlanPaymentForm({
+  targetPlan,
+  pendingRequest,
+  methods,
+}: StorePlanPaymentFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isUploading, setIsUploading] = useState(false);
-  const [method, setMethod] = useState<StorePlanPaymentMethod>("BANK_OF_PALESTINE");
-  const [proofUrl, setProofUrl] = useState("");
+  const [method, setMethod] = useState<StorePlanPaymentMethod | undefined>(methods[0]?.method);
+  const [proof, setProof] = useState<{ key: string; previewUrl: string } | null>(null);
   const [payerName, setPayerName] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
-  const selectedMethod = paymentMethods[method];
+  const selectedMethod = methods.find((item) => item.method === method);
   const plan = storePlans[targetPlan];
-  const canSubmit = Boolean(proofUrl) && !isUploading && !isPending;
+  const canSubmit = Boolean(proof && method) && !isUploading && !isPending;
 
   const submitLabel = useMemo(() => {
     if (isPending) return "جاري إرسال الطلب...";
     if (isUploading) return "جاري رفع الإشعار...";
     return "إرسال إشعار الدفع للمراجعة";
   }, [isPending, isUploading]);
+
+  // The uploaded file is private, so the preview uses the local copy.
+  useEffect(() => {
+    return () => {
+      if (proof) {
+        URL.revokeObjectURL(proof.previewUrl);
+      }
+    };
+  }, [proof]);
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -53,8 +65,8 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
     setIsUploading(true);
 
     try {
-      const uploadedUrl = await uploadPaymentProofImage(file);
-      setProofUrl(uploadedUrl);
+      const key = await uploadPaymentProofImage(file);
+      setProof({ key, previewUrl: URL.createObjectURL(file) });
       toast.success("تم رفع إشعار الدفع");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "تعذر رفع إشعار الدفع");
@@ -67,7 +79,7 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!proofUrl) {
+    if (!proof || !method) {
       toast.error("ارفع إشعار الدفع أولاً");
       return;
     }
@@ -76,7 +88,7 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
       const result = await createStorePlanPaymentRequestAction({
         targetPlan,
         method,
-        proofUrl,
+        proofKey: proof.key,
         payerName,
         reference,
         note,
@@ -104,13 +116,24 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
           ستراجع الإدارة الإشعار، وعند الموافقة سيتم تفعيل الباقة تلقائياً.
         </p>
         <a
-          href={pendingRequest.proofUrl}
+          href={`/api/payment-proof/${pendingRequest.id}`}
           target="_blank"
           rel="noreferrer"
           className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-4 text-sm font-bold text-slate-700 shadow-sm"
         >
           عرض إشعار الدفع
         </a>
+      </div>
+    );
+  }
+
+  if (!selectedMethod || !method) {
+    return (
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-2xl font-extrabold text-slate-950">الدفع غير متاح حالياً</h2>
+        <p className="mt-2 text-sm leading-7 text-slate-600">
+          لم تُضف الإدارة بيانات الدفع بعد. تواصل معنا لترقية باقتك.
+        </p>
       </div>
     );
   }
@@ -122,7 +145,7 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
           <p className="text-sm font-bold text-primary-dark">الخطوة 1</p>
           <h2 className="mt-1 text-xl font-extrabold text-slate-950">اختر طريقة الدفع</h2>
           <div className="mt-4 grid gap-3">
-            {paymentMethodOrder.map((item) => {
+            {methods.map(({ method: item }) => {
               const config = paymentMethods[item];
               const isSelected = item === method;
 
@@ -168,7 +191,7 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
             ))}
           </div>
           <p className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm leading-7 text-amber-800">
-            {selectedMethod.note}
+            {paymentMethods[method].note}
           </p>
         </section>
 
@@ -194,14 +217,19 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
             </span>
           </label>
 
-          {proofUrl ? (
+          {proof ? (
             <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
               <div className="relative aspect-[16/9]">
-                <Image src={proofUrl} alt="إشعار الدفع" fill className="object-cover" />
+                {/* eslint-disable-next-line @next/next/no-img-element -- local preview of a private file */}
+                <img
+                  src={proof.previewUrl}
+                  alt="إشعار الدفع"
+                  className="absolute inset-0 size-full object-cover"
+                />
               </div>
               <button
                 type="button"
-                onClick={() => setProofUrl("")}
+                onClick={() => setProof(null)}
                 className="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-bold text-red-600"
               >
                 <X className="size-4" />
@@ -224,6 +252,9 @@ export function StorePlanPaymentForm({ targetPlan, pendingRequest }: StorePlanPa
           <div className="mt-4 text-2xl font-extrabold text-primary-dark">
             {formatStorePlanPrice(plan.priceIls)}
           </div>
+          <p className="mt-1 text-sm text-slate-500">
+            تُفعّل الباقة {STORE_PLAN_DURATION_DAYS} يوماً من موافقة الإدارة
+          </p>
         </section>
 
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">

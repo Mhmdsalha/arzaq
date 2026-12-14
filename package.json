@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "next dev --turbo",
     "build": "next build",
+    "vercel-build": "tsx scripts/vercel-build.ts",
     "start": "next start",
     "postinstall": "prisma generate",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prisma:generate": "prisma generate",
@@ -16,6 +18,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:provision": "node --env-file=.env --import tsx scripts/provision-core-data.ts",
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio",
     "db:generate": "prisma generate",
@@ -23,23 +26,32 @@
     "security:check": "better-npm-audit audit",
     "security:update": "npx npm-check-updates -u",
     "email:test": "node --env-file=.env --import tsx scripts/test-email.ts",
-    "test:e2e:smoke": "node --env-file=.env --import tsx scripts/e2e-smoke.ts"
+    "test:e2e:smoke": "node --env-file=.env --import tsx scripts/e2e-smoke.ts",
+    "test": "vitest run --project unit",
+    "test:db": "vitest run --project db"
   },
   "prisma": {
     "seed": "node --env-file=.env --import tsx prisma/seed.ts"
   },
   "overrides": {
-    "postcss": "$postcss"
+    "postcss": "^8.5.23",
+    "next-auth": {
+      "nodemailer": "^10.6.7"
+    },
+    "@auth/core": {
+      "nodemailer": "^10.6.7"
+    },
+    "@prisma/config": {
+      "effect": "^3.22.6",
+      "deepmerge-ts": "^8.0.2"
+    }
   },
   "dependencies": {
-    "@auth/prisma-adapter": "^2.11.1",
     "@aws-sdk/client-s3": "^3.1053.0",
-    "@aws-sdk/s3-request-presigner": "^3.1053.0",
     "@hookform/resolvers": "^5.2.2",
     "@prisma/client": "^6.19.0",
     "@radix-ui/react-label": "^2.1.8",
     "@radix-ui/react-slot": "^1.2.4",
-    "@supabase/supabase-js": "^2.106.1",
     "@upstash/redis": "^1.38.0",
     "bcryptjs": "^3.0.3",
     "browser-image-compression": "^2.0.2",
@@ -48,37 +60,40 @@
     "date-fns": "^4.1.0",
     "framer-motion": "^12.40.0",
     "lucide-react": "^0.555.0",
-    "next": "16.2.6",
-    "next-auth": "5.0.0-beta.31",
+    "next": "16.5.1",
+    "next-auth": "5.0.0-beta.32",
     "next-themes": "^0.4.6",
     "nextjs-progressbar": "^0.0.16",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.7",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-hook-form": "^7.66.1",
     "resend": "^6.12.4",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
-    "zod": "^4.1.13"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/forms": "^0.5.10",
     "@types/browser-image-compression": "^1.0.1",
     "@types/node": "^24.10.1",
-    "@types/nodemailer": "^8.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "autoprefixer": "^10.4.22",
     "better-npm-audit": "^3.11.0",
     "eslint": "^9.39.1",
-    "eslint-config-next": "16.2.6",
-    "postcss": "^8.5.10",
+    "eslint-config-next": "16.5.1",
+    "postcss": "^8.5.23",
     "prettier": "^3.6.2",
     "prisma": "^6.19.0",
     "tailwindcss": "3.4.19",
     "tailwindcss-animate": "^1.0.7",
-    "ts-node": "^10.9.2",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12.0 <25"
   }
 }

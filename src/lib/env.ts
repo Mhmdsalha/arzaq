@@ -25,13 +25,10 @@ const envSchema = z
     CLOUDFLARE_R2_SECRET_ACCESS_KEY: z.string().min(1),
     CLOUDFLARE_R2_BUCKET_NAME: z.string().min(1),
     CLOUDFLARE_R2_PUBLIC_URL: z.string().url(),
+    CLOUDFLARE_R2_PRIVATE_BUCKET_NAME: optionalString,
 
     NEXT_PUBLIC_R2_PUBLIC_URL: optionalUrl,
     NEXT_PUBLIC_SITE_URL: z.string().url(),
-
-    NEXT_PUBLIC_SUPABASE_URL: optionalUrl,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: optionalString,
-    SUPABASE_SERVICE_ROLE_KEY: optionalString,
 
     UPSTASH_REDIS_REST_URL: optionalUrl,
     UPSTASH_REDIS_REST_TOKEN: optionalString,
@@ -54,18 +51,17 @@ const envSchema = z
     SMTP_PASSWORD: optionalString,
     RESEND_API_KEY: optionalString,
 
-    VAPID_PUBLIC_KEY: optionalString,
-    VAPID_PRIVATE_KEY: optionalString,
-    VAPID_MAILTO: z.preprocess(
+    // Shown to sellers who pay for a store plan. A method without its details is hidden.
+    PAYMENT_BENEFICIARY_NAME: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().min(1).default("أرزاق"),
+    ),
+    PAYMENT_BANK_ACCOUNT: optionalString,
+    PAYMENT_PAYPAL_EMAIL: z.preprocess(
       (value) => (value === "" ? undefined : value),
       z.string().email().optional(),
     ),
-
-    TWILIO_ACCOUNT_SID: optionalString,
-    TWILIO_AUTH_TOKEN: optionalString,
-    TWILIO_VERIFY_SERVICE_SID: optionalString,
-
-    SENTRY_DSN: optionalUrl,
+    PAYMENT_JAWAL_PAY_NUMBER: optionalString,
 
     ADMIN_ALLOWED_IPS: optionalString,
     ADMIN_SECRET_PATH: optionalString,

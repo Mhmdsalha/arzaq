@@ -11,6 +11,7 @@ import { sanitizeText } from "@/lib/sanitize";
 import { createJobSchema, updateJobSchema, type CreateJobInput } from "@/schemas/job.schema";
 import {
   closeJob,
+  completeJob,
   createJob,
   softDeleteJob,
   toggleSavedJob,
@@ -116,6 +117,31 @@ export async function closeJobAction(id: string): Promise<JobActionResult> {
     logAudit("CLOSE_JOB", { userId: session.user.id, entityType: "JobPost", entityId: id });
 
     return { ok: true, message: "تم إغلاق الطلب" };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "حدث خطأ، حاول مرة أخرى",
+    };
+  }
+}
+
+export async function completeJobAction(id: string): Promise<JobActionResult> {
+  const session = await auth();
+
+  if (!session?.user?.id) {
+    return { ok: false, message: "يجب تسجيل الدخول أولاً" };
+  }
+
+  try {
+    await requireNotBanned();
+    await completeJob(id, session.user.id);
+    revalidateTag("jobs", "max");
+    revalidatePath("/dashboard/jobs");
+    revalidatePath(`/dashboard/jobs/${id}/offers`);
+    revalidatePath("/dashboard/offers");
+    logAudit("COMPLETE_JOB", { userId: session.user.id, entityType: "JobPost", entityId: id });
+
+    return { ok: true, message: "تم تأكيد الإنجاز، يمكنك تقييم مقدم الخدمة الآن" };
   } catch (error) {
     return {
       ok: false,

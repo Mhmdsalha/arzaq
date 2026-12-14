@@ -44,7 +44,10 @@ export default async function AdminStoreOrdersPage({
             راقب الطلبات بين المشترين والبائعين، وتابع حالات التنفيذ والتسليم.
           </p>
         </div>
-        <Link href={getAdminHref("/store")} className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-200">
+        <Link
+          href={getAdminHref("/store")}
+          className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-200"
+        >
           إدارة المتجر
         </Link>
       </div>
@@ -68,7 +71,9 @@ export default async function AdminStoreOrdersPage({
             </option>
           ))}
         </select>
-        <button className="min-h-11 rounded-xl bg-primary px-5 font-semibold text-white">بحث</button>
+        <button className="min-h-11 rounded-xl bg-primary px-5 font-semibold text-white">
+          بحث
+        </button>
       </form>
 
       <div className="mt-6 grid gap-4">
@@ -89,8 +94,14 @@ export default async function AdminStoreOrdersPage({
                   العميل: {order.buyer.name} · البائع: {order.listing.seller.name}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  الكمية: {order.quantity} · الإجمالي: {formatPrice(order.totalPrice)} · {formatDate(order.createdAt)}
+                  الكمية: {order.quantity} · الإجمالي: {formatPrice(order.totalPrice)} ·{" "}
+                  {formatDate(order.createdAt)}
                 </p>
+                {order.disputeReason ? (
+                  <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-sm leading-6 text-red-200">
+                    سبب اعتراض المشتري: {order.disputeReason}
+                  </p>
+                ) : null}
               </div>
               <div className="grid gap-2 sm:min-w-64">
                 <Link
@@ -99,23 +110,32 @@ export default async function AdminStoreOrdersPage({
                 >
                   عرض العنصر
                 </Link>
-                <form action={adminUpdateStoreOrderStatusFormAction} className="grid grid-cols-[1fr_auto] gap-2">
-                  <input type="hidden" name="orderId" value={order.id} />
-                  <select
-                    name="status"
-                    defaultValue={order.status}
-                    className="h-10 rounded-xl border border-white/10 bg-slate-950 px-3 text-sm text-white outline-none"
+                {order.status === "CANCELLED" ? (
+                  <p className="rounded-xl bg-white/5 p-3 text-xs leading-6 text-slate-300">
+                    الطلب الملغي نهائي، وكميته عادت إلى المتجر.
+                  </p>
+                ) : (
+                  <form
+                    action={adminUpdateStoreOrderStatusFormAction}
+                    className="grid grid-cols-[1fr_auto] gap-2"
                   >
-                    {orderStatusValues.map((value) => (
-                      <option key={value} value={value}>
-                        {orderStatusLabels[value]}
-                      </option>
-                    ))}
-                  </select>
-                  <button className="min-h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white">
-                    حفظ
-                  </button>
-                </form>
+                    <input type="hidden" name="orderId" value={order.id} />
+                    <select
+                      name="status"
+                      defaultValue={order.status}
+                      className="h-10 rounded-xl border border-white/10 bg-slate-950 px-3 text-sm text-white outline-none"
+                    >
+                      {orderStatusValues.map((value) => (
+                        <option key={value} value={value}>
+                          {orderStatusLabels[value]}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="min-h-10 rounded-xl bg-primary px-4 text-sm font-bold text-white">
+                      حفظ
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           </article>
@@ -160,7 +180,9 @@ function Pagination({
           السابق
         </Link>
       ) : null}
-      <span className="text-sm text-slate-300">صفحة {page} من {totalPages}</span>
+      <span className="text-sm text-slate-300">
+        صفحة {page} من {totalPages}
+      </span>
       {page < totalPages ? (
         <Link
           className="rounded-xl border border-white/10 px-4 py-2 text-white"

@@ -1,12 +1,13 @@
 import type { JobStatus, Prisma, Region, WorkMode } from "@prisma/client";
+import { randomInt } from "crypto";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
+import { getAdminHref } from "@/lib/admin-path";
 import { assertClient } from "@/lib/authGuards";
 import { isDatabaseConnectionError, isDatabaseTemporarilyUnavailable, prisma } from "@/lib/prisma";
 import { sanitizeSearchQuery } from "@/lib/sanitize";
-import { categories as mockCategories } from "@/mock/categories";
-import { jobs as mockJobs } from "@/mock/jobs";
+import { isJobExpired, notExpired } from "@/services/job-expiry";
 import type {
   JobCategoryOption,
   JobDetailsData,
@@ -15,6 +16,7 @@ import type {
   PaginatedJobs,
   UserJobItem,
 } from "@/types/job";
+
 
 const DEFAULT_PAGE_SIZE = 12;
 
@@ -72,12 +74,8 @@ export function getCachedJobsWithFilters(
 }
 
 export const getJobFilterOptions = cache(async (): Promise<JobCategoryOption[]> => {
-  if (!hasDatabaseUrl()) {
-    return getMockJobFilterOptions();
-  }
-
   if (isDatabaseTemporarilyUnavailable()) {
-    return getMockJobFilterOptions();
+    return [];
   }
 
   try {
@@ -95,7 +93,7 @@ export const getJobFilterOptions = cache(async (): Promise<JobCategoryOption[]> 
     });
   } catch (error) {
     if (isDatabaseConnectionError(error)) {
-      return getMockJobFilterOptions();
+      return [];
     }
 
     throw error;
@@ -119,10 +117,6 @@ export async function getJobsWithFilters(
   filters: JobFiltersInput,
   userId?: string,
 ): Promise<PaginatedJobs<JobListItem>> {
-  if (!hasDatabaseUrl()) {
-    return getMockJobsWithFilters(filters);
-  }
-
   const page = Math.max(filters.page ?? 1, 1);
   const pageSize = filters.pageSize ?? DEFAULT_PAGE_SIZE;
 
@@ -162,10 +156,6 @@ export async function getJobsWithFilters(
 
 export const getJobById = cache(
   async (id: string, userId?: string): Promise<JobDetailsData | null> => {
-    if (!hasDatabaseUrl()) {
-      return getMockJobById(id);
-    }
-
     if (isDatabaseTemporarilyUnavailable()) {
       return null;
     }
@@ -178,7 +168,7 @@ export const getJobById = cache(
           ...(userId
             ? {
                 OR: [
-                  { status: "OPEN" },
+                  { status: "OPEN", ...notExpired() },
                   { authorId: userId },
                   {
                     offers: {
@@ -190,7 +180,7 @@ export const getJobById = cache(
                   },
                 ],
               }
-            : { status: "OPEN" }),
+            : { status: "OPEN", ...notExpired() }),
         },
         select: {
           ...jobListSelect(userId),
@@ -257,10 +247,6 @@ export const getJobById = cache(
 
 export const getSimilarJobs = cache(
   async (categoryId: string, excludeId: string, userId?: string): Promise<JobListItem[]> => {
-    if (!hasDatabaseUrl()) {
-      return getMockSimilarJobs(categoryId, excludeId);
-    }
-
     if (isDatabaseTemporarilyUnavailable()) {
       return [];
     }
@@ -274,6 +260,7 @@ export const getSimilarJobs = cache(
           },
           status: "OPEN",
           deletedAt: null,
+          ...notExpired(),
         },
         orderBy: [{ isUrgent: "desc" }, { createdAt: "desc" }],
         take: 4,
@@ -419,6 +406,7 @@ export async function createJob(data: CreateJobInput, userId: string) {
   }
 
   assertClient(user.accountType);
+  assertFutureExpiry(data.expiresAt);
   await assertCategoryExists(data.categoryId);
 
   const job = await prisma.jobPost.create({
@@ -449,6 +437,7 @@ export async function createJob(data: CreateJobInput, userId: string) {
 }
 
 export async function updateJob(id: string, data: CreateJobInput, userId: string) {
+  assertFutureExpiry(data.expiresAt);
   await assertCategoryExists(data.categoryId);
 
   const result = await prisma.jobPost.updateMany({
@@ -500,7 +489,7 @@ export async function closeJob(id: string, userId: string) {
     where: {
       id,
       authorId: userId,
-      status: "OPEN",
+      status: { in: ["OPEN", "PENDING_REVIEW", "NEEDS_EDIT"] },
       deletedAt: null,
     },
     data: {
@@ -511,6 +500,36 @@ export async function closeJob(id: string, userId: string) {
   if (result.count === 0) {
     throw new Error("لا يمكن إغلاق هذا الطلب");
   }
+}
+
+/** The owner confirms that the accepted provider finished the work. This opens reviews. */
+export async function completeJob(id: string, userId: string) {
+  await prisma.$transaction(async (tx) => {
+    const completed = await tx.jobPost.updateMany({
+      where: { id, authorId: userId, status: "IN_PROGRESS", deletedAt: null },
+      data: { status: "COMPLETED", completedAt: new Date() },
+    });
+
+    if (completed.count === 0) {
+      throw new Error("لا يمكن إنهاء هذا الطلب في حالته الحالية");
+    }
+
+    const offer = await tx.offer.findFirst({
+      where: { jobPostId: id, status: "ACCEPTED" },
+      select: { providerId: true, jobPost: { select: { title: true } } },
+    });
+
+    if (offer) {
+      await tx.notification.create({
+        data: {
+          userId: offer.providerId,
+          type: "SYSTEM",
+          message: `أكد صاحب الطلب إنجاز: ${offer.jobPost.title}. يمكنك تقييمه الآن.`,
+          link: "/dashboard/offers",
+        },
+      });
+    }
+  });
 }
 
 export async function softDeleteJob(id: string, userId: string) {
@@ -531,10 +550,6 @@ export async function softDeleteJob(id: string, userId: string) {
 }
 
 export async function incrementJobViews(id: string, viewerId?: string) {
-  if (!hasDatabaseUrl()) {
-    return;
-  }
-
   await prisma.jobPost.updateMany({
     where: {
       id,
@@ -569,14 +584,14 @@ async function notifyAdminsForJobReview(jobId: string, title: string) {
       userId: admin.id,
       type: "SYSTEM",
       message: `طلب جديد بانتظار المراجعة: ${title}`,
-      link: `/admin/jobs?status=PENDING_REVIEW&job=${jobId}`,
+      link: getAdminHref(`/jobs?status=PENDING_REVIEW&job=${jobId}`),
     })),
   });
 }
 
 async function generateJobCode(): Promise<string> {
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const code = `ARZ-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const code = `ARZ-${randomInt(36 ** 5, 36 ** 6).toString(36).toUpperCase()}`;
     const exists = await prisma.jobPost.findUnique({
       where: { code },
       select: { id: true },
@@ -590,10 +605,6 @@ async function generateJobCode(): Promise<string> {
   return `ARZ-${Date.now().toString(36).slice(-6).toUpperCase()}`;
 }
 
-function hasDatabaseUrl() {
-  return Boolean(process.env.DATABASE_URL?.trim());
-}
-
 function getEmptyJobs(page: number, pageSize: number): PaginatedJobs<JobListItem> {
   return {
     items: [],
@@ -601,123 +612,6 @@ function getEmptyJobs(page: number, pageSize: number): PaginatedJobs<JobListItem
     page,
     pageSize,
     totalPages: 1,
-  };
-}
-
-function getMockJobFilterOptions(): JobCategoryOption[] {
-  return mockCategories.map((category) => ({
-    id: category.id,
-    name: category.name,
-    slug: category.slug,
-    color: category.color,
-    icon: category.icon,
-  }));
-}
-
-function getMockJobsWithFilters(filters: JobFiltersInput): PaginatedJobs<JobListItem> {
-  const page = Math.max(filters.page ?? 1, 1);
-  const pageSize = filters.pageSize ?? DEFAULT_PAGE_SIZE;
-  const query = filters.q?.trim().toLowerCase();
-  const items = mockJobs
-    .filter((job) => {
-      const matchesQuery =
-        !query ||
-        `${job.title} ${job.description} ${job.categoryName} ${job.skills.join(" ")}`
-          .toLowerCase()
-          .includes(query);
-      const matchesStatus = !filters.status || job.status === filters.status;
-      const matchesCategory = !filters.category || job.categorySlug === filters.category;
-      const matchesRegion = !filters.region || job.region === filters.region;
-      const matchesWorkMode = !filters.workMode || job.workMode === filters.workMode;
-      const matchesUrgent = !filters.urgent || job.isUrgent;
-
-      return (
-        matchesQuery &&
-        matchesStatus &&
-        matchesCategory &&
-        matchesRegion &&
-        matchesWorkMode &&
-        matchesUrgent
-      );
-    })
-    .map(mapMockJobListItem);
-
-  const paginatedItems = items.slice((page - 1) * pageSize, page * pageSize);
-
-  return {
-    items: paginatedItems,
-    total: items.length,
-    page,
-    pageSize,
-    totalPages: Math.max(Math.ceil(items.length / pageSize), 1),
-  };
-}
-
-function getMockJobById(id: string): JobDetailsData | null {
-  const job = mockJobs.find((item) => item.id === id);
-
-  if (!job) {
-    return null;
-  }
-
-  return {
-    ...mapMockJobListItem(job),
-    author: {
-      id: `mock-author-${job.id}`,
-      name: job.authorName,
-      avatarUrl: null,
-      isTrusted: false,
-      whatsapp: job.whatsapp,
-      avgRating: 0,
-      totalReviews: 0,
-      region: job.region,
-    },
-    alreadyApplied: false,
-    isOwner: false,
-  };
-}
-
-function getMockSimilarJobs(categoryId: string, excludeId: string): JobListItem[] {
-  return mockJobs
-    .filter(
-      (job) => job.categorySlug === categoryId && job.id !== excludeId && job.status === "OPEN",
-    )
-    .slice(0, 4)
-    .map(mapMockJobListItem);
-}
-
-function mapMockJobListItem(job: (typeof mockJobs)[number]): JobListItem {
-  const category = mockCategories.find((item) => item.slug === job.categorySlug);
-
-  return {
-    id: job.id,
-    code: `ARZ-${job.id.slice(-6).toUpperCase()}`,
-    title: job.title,
-    description: job.description,
-    budget: job.budget,
-    duration: "حسب الاتفاق",
-    isUrgent: job.isUrgent,
-    views: 0,
-    region: job.region,
-    workMode: job.workMode,
-    status: job.status,
-    createdAt: new Date(`${job.postedAt}T00:00:00`),
-    expiresAt: job.expiresAt ? new Date(`${job.expiresAt}T00:00:00`) : null,
-    category: {
-      id: category?.id ?? job.categorySlug,
-      name: category?.name ?? job.categoryName,
-      slug: category?.slug ?? job.categorySlug,
-      color: category?.color ?? null,
-      icon: category?.icon ?? null,
-    },
-    author: {
-      id: `mock-author-${job.id}`,
-      name: job.authorName,
-      avatarUrl: null,
-      isTrusted: false,
-    },
-    offersCount: 0,
-    isSaved: false,
   };
 }
 
@@ -773,16 +667,24 @@ function buildJobsWhere(filters: JobFiltersInput): Prisma.JobPostWhereInput {
   return {
     deletedAt: null,
     status: filters.status ?? "OPEN",
-    ...(query
-      ? {
-          OR: [
-            { code: { contains: query, mode: "insensitive" } },
-            { title: { contains: query, mode: "insensitive" } },
-            { description: { contains: query, mode: "insensitive" } },
-          ],
-        }
+    AND: [
+      notExpired(),
+      ...(query
+        ? [
+            {
+              OR: [
+                { code: { contains: query, mode: "insensitive" as const } },
+                { title: { contains: query, mode: "insensitive" as const } },
+                { description: { contains: query, mode: "insensitive" as const } },
+              ],
+            },
+          ]
+        : []),
+    ],
+    // Links use the slug, older ones may still carry the id.
+    ...(filters.category
+      ? { category: { OR: [{ id: filters.category }, { slug: filters.category }] } }
       : {}),
-    ...(filters.category ? { categoryId: filters.category } : {}),
     ...(filters.region ? { region: filters.region } : {}),
     ...(filters.workMode ? { workMode: filters.workMode } : {}),
     ...(filters.urgent ? { isUrgent: true } : {}),
@@ -873,6 +775,12 @@ function mapJobListItem(job: JobListPayload, userId?: string): JobListItem {
     offersCount: job._count.offers,
     isSaved: Boolean(userId && job.savedBy.length > 0),
   };
+}
+
+function assertFutureExpiry(value?: string) {
+  if (isJobExpired(parseOptionalDate(value))) {
+    throw new Error("تاريخ انتهاء الطلب يجب ألا يكون في الماضي");
+  }
 }
 
 function parseOptionalDate(value?: string) {

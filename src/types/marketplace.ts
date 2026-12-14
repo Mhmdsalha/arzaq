@@ -60,7 +60,6 @@ export type ProviderProfile = {
   bio: string;
   avatarUrl: string;
   region: RegionKey;
-  categorySlugs: string[];
   skills: string[];
   rating: number;
   reviewsCount: number;

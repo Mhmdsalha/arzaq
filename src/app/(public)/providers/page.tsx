@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { createPageMetadata } from "@/lib/seo";
 import { categories } from "@/mock/categories";
 import { regions } from "@/mock/regions";
+import { providerFiltersSchema } from "@/schemas/provider.schema";
 import { getPublicProviders } from "@/services/profile.service";
 
 export const metadata = createPageMetadata({
@@ -17,7 +18,9 @@ export const metadata = createPageMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default function ProvidersPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default function ProvidersPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main>
       <PageHeader
@@ -26,18 +29,30 @@ export default function ProvidersPage() {
         breadcrumbs={[{ label: "مقدمو الخدمات" }]}
       />
       <Suspense fallback={<ProvidersContentSkeleton />}>
-        <ProvidersContent />
+        <ProvidersContent searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function ProvidersContent() {
-  const providers = await getPublicProviders();
+async function ProvidersContent({ searchParams }: { searchParams: SearchParams }) {
+  const filters = providerFiltersSchema.parse(await searchParams);
+  const { items, ...pagination } = await getPublicProviders(filters);
 
   return (
     <section className="container-responsive py-6 lg:py-8">
-      <ProviderList providers={providers} categories={categories} regions={regions} />
+      <ProviderList
+        providers={items}
+        categories={categories}
+        regions={regions}
+        filters={{
+          q: filters.q ?? "",
+          region: filters.region ?? "all",
+          category: filters.category ?? "all",
+          trustedOnly: filters.trustedOnly,
+        }}
+        pagination={pagination}
+      />
     </section>
   );
 }

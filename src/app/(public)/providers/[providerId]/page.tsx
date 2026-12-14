@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { ProviderProfile } from "@/components/providers/provider-profile";
+import { JsonLd } from "@/components/shared/json-ld";
 import { PageHeader } from "@/components/shared/page-header";
 import { absoluteUrl, createPageMetadata, truncateDescription } from "@/lib/seo";
 import { getPublicProviderById } from "@/services/profile.service";
@@ -62,11 +63,7 @@ export default async function ProviderPage({
 
   return (
     <main>
-      <script
-        type="application/ld+json"
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(providerJsonLd) }}
-      />
+      <JsonLd data={providerJsonLd} />
       <PageHeader
         title={provider.name}
         description={provider.title}

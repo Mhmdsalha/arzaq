@@ -1,10 +1,11 @@
-import type { DeliveryMethod, ListingType, Prisma, Region, StorePlan } from "@prisma/client";
+import type { DeliveryMethod, ListingType, Prisma, Region } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { getStorePlanLimit } from "@/constants/store-plans";
+import { getEffectiveStorePlan, getStorePlanLimit } from "@/constants/store-plans";
 import { getAdminHref } from "@/lib/admin-path";
 import { isDatabaseConnectionError, isDatabaseTemporarilyUnavailable, prisma } from "@/lib/prisma";
+import { isOwnR2Url } from "@/lib/r2Utils";
 import { sanitizeSearchQuery } from "@/lib/sanitize";
 import type { CreateListingInput, UpdateListingInput } from "@/schemas/listing.schema";
 import type {
@@ -289,6 +290,7 @@ export const getSellerStoreStats = cache(async (sellerId: string): Promise<Selle
       completedOrders: 0,
       totalViews: 0,
       storePlan: "GAZA",
+      storePlanExpiresAt: null,
       planLimit: getStorePlanLimit("GAZA"),
       remainingListings: getStorePlanLimit("GAZA"),
     };
@@ -310,6 +312,7 @@ export const getSellerStoreStats = cache(async (sellerId: string): Promise<Selle
       },
       select: {
         storePlan: true,
+        storePlanExpiresAt: true,
       },
     }),
     prisma.listing.count({
@@ -362,7 +365,7 @@ export const getSellerStoreStats = cache(async (sellerId: string): Promise<Selle
     }),
   ]);
 
-  const storePlan = user?.storePlan ?? "GAZA";
+  const storePlan = user ? getEffectiveStorePlan(user) : "GAZA";
   const planLimit = getStorePlanLimit(storePlan);
 
   return {
@@ -373,6 +376,7 @@ export const getSellerStoreStats = cache(async (sellerId: string): Promise<Selle
     completedOrders,
     totalViews: views._sum.viewCount ?? 0,
     storePlan,
+    storePlanExpiresAt: storePlan === "GAZA" ? null : (user?.storePlanExpiresAt ?? null),
     planLimit,
     remainingListings: Math.max(planLimit - billableListings, 0),
   };
@@ -403,7 +407,7 @@ export const getListingForEdit = cache(
       return null;
     }
 
-    return prisma.listing.findFirst({
+    const listing = await prisma.listing.findFirst({
       where: {
         id,
         sellerId,
@@ -426,10 +430,13 @@ export const getListingForEdit = cache(
         status: true,
       },
     });
+
+    return listing ? { ...listing, price: listing.price.toNumber() } : null;
   },
 );
 
 export async function createListing(input: CreateListingInput, sellerId: string) {
+  assertOwnImages(input.images, sellerId);
   await assertCategoryExists(input.categoryId);
   await assertSellerCanCreateListing(sellerId);
 
@@ -471,6 +478,7 @@ export async function getSellerListingQuota(sellerId: string) {
     },
     select: {
       storePlan: true,
+      storePlanExpiresAt: true,
     },
   });
 
@@ -479,10 +487,11 @@ export async function getSellerListingQuota(sellerId: string) {
   }
 
   const used = await getBillableListingsCount(sellerId);
-  const limit = getStorePlanLimit(user.storePlan);
+  const storePlan = getEffectiveStorePlan(user);
+  const limit = getStorePlanLimit(storePlan);
 
   return {
-    storePlan: user.storePlan,
+    storePlan,
     used,
     limit,
     remaining: Math.max(limit - used, 0),
@@ -500,6 +509,7 @@ export async function updateListing(id: string, input: UpdateListingInput, selle
       id: true,
       type: true,
       status: true,
+      images: true,
     },
   });
 
@@ -507,6 +517,7 @@ export async function updateListing(id: string, input: UpdateListingInput, selle
     throw new Error("ليس لديك صلاحية لتعديل هذا العنصر");
   }
 
+  assertOwnImages(input.images, sellerId, listing.images);
   await assertCategoryExists(input.categoryId);
 
   if (listing.status === "REJECTED") {
@@ -725,6 +736,16 @@ async function notifyAdminsAboutListingReview(listingId: string, listingTitle: s
   });
 }
 
+/** New images must be files this seller uploaded. Images already on the listing can stay. */
+function assertOwnImages(images: string[], sellerId: string, currentImages: string[] = []) {
+  const isAllowed = (url: string) =>
+    currentImages.includes(url) || isOwnR2Url(url, "listings", sellerId);
+
+  if (!images.every(isAllowed)) {
+    throw new Error("ارفع صور العنصر من جهازك، الروابط الخارجية غير مدعومة");
+  }
+}
+
 async function assertCategoryExists(categoryId: string) {
   const category = await prisma.category.findUnique({
     where: {
@@ -784,7 +805,9 @@ function buildListingsWhere(filters: ListingFiltersInput): Prisma.ListingWhereIn
     deletedAt: null,
     status: "ACTIVE",
     ...(filters.type ? { type: filters.type } : {}),
-    ...(filters.category ? { categoryId: filters.category } : {}),
+    ...(filters.category
+      ? { category: { OR: [{ id: filters.category }, { slug: filters.category }] } }
+      : {}),
     ...(filters.region ? { region: filters.region } : {}),
     ...(filters.delivery ? { deliveryMethod: filters.delivery } : {}),
     ...(typeof filters.min === "number" || typeof filters.max === "number"
@@ -899,7 +922,7 @@ function mapListingListItem(listing: ListingListPayload, userId?: string): Listi
     title: listing.title,
     description: listing.description,
     type: listing.type,
-    price: listing.price,
+    price: listing.price.toNumber(),
     priceLabel: listing.priceLabel,
     deliveryMethod: listing.deliveryMethod,
     deliveryTime: listing.deliveryTime,

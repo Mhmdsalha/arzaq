@@ -1,8 +1,10 @@
 import type { OrderStatus } from "@prisma/client";
 import { cache } from "react";
 
+import { getAdminHref } from "@/lib/admin-path";
 import { prisma } from "@/lib/prisma";
 import type { CreateOrderInput } from "@/schemas/order.schema";
+import { changeOrderStatus, takeStock } from "@/services/order-status";
 
 export type CreatedOrderResult = {
   id: string;
@@ -17,6 +19,8 @@ export type DashboardOrderItem = {
   status: OrderStatus;
   contactMethod: string | null;
   address: string | null;
+  disputeReason: string | null;
+  disputedAt: Date | null;
   createdAt: Date;
   listing: {
     id: string;
@@ -48,6 +52,9 @@ const sellerTransitions: Record<OrderStatus, OrderStatus[]> = {
   CANCELLED: [],
   DISPUTED: [],
 };
+
+/** A buyer can open one dispute per order, once the seller has accepted it. */
+export const disputableStatuses: OrderStatus[] = ["CONFIRMED", "IN_PROGRESS", "COMPLETED"];
 
 export async function createOrder(
   input: CreateOrderInput,
@@ -118,9 +125,13 @@ export async function createOrder(
     throw new Error("اكتب عنوان التوصيل بشكل واضح");
   }
 
-  const totalPrice = listing.price * quantity;
+  const totalPrice = listing.price.mul(quantity);
 
   const order = await prisma.$transaction(async (tx) => {
+    if (listing.type === "PHYSICAL" && listing.quantity !== null) {
+      await takeStock(tx, listing.id, quantity);
+    }
+
     const createdOrder = await tx.order.create({
       data: {
         listingId: listing.id,
@@ -135,20 +146,6 @@ export async function createOrder(
         id: true,
       },
     });
-
-    if (listing.type === "PHYSICAL" && listing.quantity !== null) {
-      const nextQuantity = Math.max(listing.quantity - quantity, 0);
-
-      await tx.listing.update({
-        where: {
-          id: listing.id,
-        },
-        data: {
-          quantity: nextQuantity,
-          status: nextQuantity === 0 ? "SOLD_OUT" : "ACTIVE",
-        },
-      });
-    }
 
     await tx.notification.create({
       data: {
@@ -181,11 +178,7 @@ export async function createOrder(
   };
 }
 
-export async function updateOrderStatus(
-  orderId: string,
-  status: OrderStatus,
-  sellerId: string,
-) {
+export async function updateOrderStatus(orderId: string, status: OrderStatus, sellerId: string) {
   const order = await prisma.order.findFirst({
     where: {
       id: orderId,
@@ -202,12 +195,6 @@ export async function updateOrderStatus(
           title: true,
         },
       },
-      review: {
-        select: {
-          id: true,
-          rating: true,
-        },
-      },
     },
   });
 
@@ -219,24 +206,17 @@ export async function updateOrderStatus(
     throw new Error("لا يمكن نقل الطلب إلى هذه الحالة");
   }
 
-  await prisma.$transaction([
-    prisma.order.update({
-      where: {
-        id: order.id,
-      },
-      data: {
-        status,
-      },
-    }),
-    prisma.notification.create({
+  await prisma.$transaction(async (tx) => {
+    await changeOrderStatus(tx, { orderId: order.id, from: order.status, to: status });
+    await tx.notification.create({
       data: {
         userId: order.buyerId,
         type: "SYSTEM",
         message: buildOrderStatusMessage(order.listing.title, status),
         link: "/dashboard/orders",
       },
-    }),
-  ]);
+    });
+  });
 }
 
 export async function cancelOrder(orderId: string, buyerId: string) {
@@ -248,14 +228,10 @@ export async function cancelOrder(orderId: string, buyerId: string) {
     },
     select: {
       id: true,
-      quantity: true,
-      listingId: true,
       listing: {
         select: {
           title: true,
-          type: true,
           sellerId: true,
-          quantity: true,
         },
       },
     },
@@ -266,29 +242,7 @@ export async function cancelOrder(orderId: string, buyerId: string) {
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.order.update({
-      where: {
-        id: order.id,
-      },
-      data: {
-        status: "CANCELLED",
-      },
-    });
-
-    if (order.listing.type === "PHYSICAL" && order.listing.quantity !== null) {
-      await tx.listing.update({
-        where: {
-          id: order.listingId,
-        },
-        data: {
-          quantity: {
-            increment: order.quantity,
-          },
-          status: "ACTIVE",
-        },
-      });
-    }
-
+    await changeOrderStatus(tx, { orderId: order.id, from: "PENDING", to: "CANCELLED" });
     await tx.notification.create({
       data: {
         userId: order.listing.sellerId,
@@ -296,6 +250,60 @@ export async function cancelOrder(orderId: string, buyerId: string) {
         message: `تم إلغاء الطلب على: ${order.listing.title}`,
         link: "/dashboard/store",
       },
+    });
+  });
+}
+
+export async function openOrderDispute(orderId: string, buyerId: string, reason: string) {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, buyerId },
+    select: {
+      id: true,
+      status: true,
+      disputedAt: true,
+      listing: { select: { title: true, sellerId: true } },
+    },
+  });
+
+  if (!order) {
+    throw new Error("الطلب غير موجود");
+  }
+
+  if (order.disputedAt) {
+    throw new Error("سبق أن راجعت الإدارة اعتراضاً على هذا الطلب");
+  }
+
+  if (!disputableStatuses.includes(order.status)) {
+    throw new Error("لا يمكن الاعتراض على الطلب في حالته الحالية");
+  }
+
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN", deletedAt: null, isBanned: false },
+    select: { id: true },
+  });
+
+  await prisma.$transaction(async (tx) => {
+    await changeOrderStatus(tx, {
+      orderId: order.id,
+      from: order.status,
+      to: "DISPUTED",
+      data: { disputeReason: reason, disputedAt: new Date() },
+    });
+    await tx.notification.createMany({
+      data: [
+        {
+          userId: order.listing.sellerId,
+          type: "SYSTEM",
+          message: `اعترض المشتري على طلب: ${order.listing.title}. ستراجعه الإدارة.`,
+          link: "/dashboard/store",
+        },
+        ...admins.map((admin) => ({
+          userId: admin.id,
+          type: "SYSTEM" as const,
+          message: `اعتراض جديد على طلب متجر: ${order.listing.title}`,
+          link: getAdminHref(`/store/orders?status=DISPUTED&q=${order.id}`),
+        })),
+      ],
     });
   });
 }
@@ -316,6 +324,8 @@ export const getBuyerOrders = cache(async (buyerId: string): Promise<DashboardOr
       status: true,
       contactMethod: true,
       address: true,
+      disputeReason: true,
+      disputedAt: true,
       createdAt: true,
       listing: {
         select: {
@@ -350,17 +360,19 @@ export const getBuyerOrders = cache(async (buyerId: string): Promise<DashboardOr
   return orders.map((order) => ({
     id: order.id,
     quantity: order.quantity,
-    totalPrice: order.totalPrice,
+    totalPrice: order.totalPrice.toNumber(),
     note: order.note,
     status: order.status,
     contactMethod: order.contactMethod,
     address: order.address,
+    disputeReason: order.disputeReason,
+    disputedAt: order.disputedAt,
     createdAt: order.createdAt,
     listing: {
       id: order.listing.id,
       title: order.listing.title,
       type: order.listing.type,
-      price: order.listing.price,
+      price: order.listing.price.toNumber(),
       image: order.listing.images[0] ?? null,
       seller: {
         id: order.listing.seller.id,
@@ -374,72 +386,74 @@ export const getBuyerOrders = cache(async (buyerId: string): Promise<DashboardOr
   }));
 });
 
-export const getReceivedOrders = cache(
-  async (sellerId: string): Promise<DashboardOrderItem[]> => {
-    const orders = await prisma.order.findMany({
-      where: {
-        listing: {
-          sellerId,
-          deletedAt: null,
-        },
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-      select: {
-        id: true,
-        quantity: true,
-        totalPrice: true,
-        note: true,
-        status: true,
-        contactMethod: true,
-        address: true,
-        createdAt: true,
-        listing: {
-          select: {
-            id: true,
-            title: true,
-            type: true,
-            price: true,
-            images: true,
-          },
-        },
-        buyer: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        review: {
-          select: {
-            id: true,
-            rating: true,
-          },
-        },
-      },
-    });
-
-    return orders.map((order) => ({
-      id: order.id,
-      quantity: order.quantity,
-      totalPrice: order.totalPrice,
-      note: order.note,
-      status: order.status,
-      contactMethod: order.contactMethod,
-      address: order.address,
-      createdAt: order.createdAt,
+export const getReceivedOrders = cache(async (sellerId: string): Promise<DashboardOrderItem[]> => {
+  const orders = await prisma.order.findMany({
+    where: {
       listing: {
-        id: order.listing.id,
-        title: order.listing.title,
-        type: order.listing.type,
-        price: order.listing.price,
-        image: order.listing.images[0] ?? null,
+        sellerId,
+        deletedAt: null,
       },
-      buyer: order.buyer,
-      review: order.review,
-    }));
-  },
-);
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+    select: {
+      id: true,
+      quantity: true,
+      totalPrice: true,
+      note: true,
+      status: true,
+      contactMethod: true,
+      address: true,
+      disputeReason: true,
+      disputedAt: true,
+      createdAt: true,
+      listing: {
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          price: true,
+          images: true,
+        },
+      },
+      buyer: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      review: {
+        select: {
+          id: true,
+          rating: true,
+        },
+      },
+    },
+  });
+
+  return orders.map((order) => ({
+    id: order.id,
+    quantity: order.quantity,
+    totalPrice: order.totalPrice.toNumber(),
+    note: order.note,
+    status: order.status,
+    contactMethod: order.contactMethod,
+    address: order.address,
+    disputeReason: order.disputeReason,
+    disputedAt: order.disputedAt,
+    createdAt: order.createdAt,
+    listing: {
+      id: order.listing.id,
+      title: order.listing.title,
+      type: order.listing.type,
+      price: order.listing.price.toNumber(),
+      image: order.listing.images[0] ?? null,
+    },
+    buyer: order.buyer,
+    review: order.review,
+  }));
+});
 
 function buildOrderStatusMessage(title: string, status: OrderStatus) {
   if (status === "CONFIRMED") {

@@ -1,12 +1,16 @@
 "use client";
 
 import type { OrderStatus } from "@prisma/client";
-import { Loader2, MessageCircle, PackageCheck, XCircle } from "lucide-react";
+import { Flag, Loader2, MessageCircle, PackageCheck, XCircle } from "lucide-react";
 import Link from "next/link";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { cancelOrderAction, updateOrderStatusAction } from "@/actions/order.actions";
+import {
+  cancelOrderAction,
+  openOrderDisputeAction,
+  updateOrderStatusAction,
+} from "@/actions/order.actions";
 import { ListingReviewButton } from "@/components/store/listing-review-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -67,15 +71,13 @@ function OrderCard({ order, mode }: { order: DashboardOrderItem; mode: "buyer" |
     }
 
     startTransition(async () => {
-      const result = await cancelOrderAction({ orderId: order.id });
-      result.ok ? toast.success(result.message) : toast.error(result.message);
+      showResult(await cancelOrderAction({ orderId: order.id }));
     });
   }
 
   function update(status: SellerOrderUpdateStatus) {
     startTransition(async () => {
-      const result = await updateOrderStatusAction({ orderId: order.id, status });
-      result.ok ? toast.success(result.message) : toast.error(result.message);
+      showResult(await updateOrderStatusAction({ orderId: order.id, status }));
     });
   }
 
@@ -111,6 +113,11 @@ function OrderCard({ order, mode }: { order: DashboardOrderItem; mode: "buyer" |
           {order.address ? (
             <p className="mt-2 text-sm leading-6 text-slate-500">العنوان: {order.address}</p>
           ) : null}
+          {order.disputeReason ? (
+            <p className="mt-3 rounded-2xl bg-red-50 p-3 text-sm leading-6 text-red-700">
+              سبب الاعتراض: {order.disputeReason}
+            </p>
+          ) : null}
         </div>
 
         <div className="grid gap-2 sm:min-w-48">
@@ -139,6 +146,7 @@ function OrderCard({ order, mode }: { order: DashboardOrderItem; mode: "buyer" |
               <ListingReviewButton orderId={order.id} />
             )
           ) : null}
+          {mode === "buyer" && canDispute(order) ? <DisputeForm orderId={order.id} /> : null}
           {mode === "seller" ? (
             <SellerActions order={order} isPending={isPending} onUpdate={update} />
           ) : null}
@@ -146,6 +154,72 @@ function OrderCard({ order, mode }: { order: DashboardOrderItem; mode: "buyer" |
       </div>
     </article>
   );
+}
+
+function DisputeForm({ orderId }: { orderId: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function submit() {
+    startTransition(async () => {
+      const result = await openOrderDisputeAction({ orderId, reason });
+      showResult(result);
+
+      if (result.ok) {
+        setIsOpen(false);
+      }
+    });
+  }
+
+  if (!isOpen) {
+    return (
+      <Button type="button" variant="secondary" className="h-10" onClick={() => setIsOpen(true)}>
+        <Flag className="size-4" />
+        لدي مشكلة في الطلب
+      </Button>
+    );
+  }
+
+  return (
+    <div className="grid gap-2 rounded-2xl border border-slate-200 p-3">
+      <label className="grid gap-1 text-sm font-semibold text-slate-700">
+        اشرح المشكلة للإدارة
+        <textarea
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={500}
+          className="min-h-24 rounded-xl border border-slate-200 p-3 text-base font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+        />
+      </label>
+      <Button type="button" className="h-10" disabled={isPending} onClick={submit}>
+        {isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+        إرسال الاعتراض
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        className="h-10"
+        disabled={isPending}
+        onClick={() => setIsOpen(false)}
+      >
+        تراجع
+      </Button>
+    </div>
+  );
+}
+
+function canDispute(order: DashboardOrderItem) {
+  return !order.disputedAt && ["CONFIRMED", "IN_PROGRESS", "COMPLETED"].includes(order.status);
+}
+
+function showResult(result: { ok: boolean; message: string }) {
+  if (result.ok) {
+    toast.success(result.message);
+    return;
+  }
+
+  toast.error(result.message);
 }
 
 function SellerActions({

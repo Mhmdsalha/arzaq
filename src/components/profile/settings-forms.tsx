@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { AccountType } from "@prisma/client";
 import { AlertTriangle, Loader2, Save, X } from "lucide-react";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
@@ -59,11 +59,8 @@ function AccountTypeSwitcher({ data }: { data: AccountSettingsData }) {
       if (result.ok) {
         setCurrentAccountType(targetType);
         setIsDialogOpen(false);
-        await update({
-          user: {
-            accountType: targetType,
-          },
-        });
+        // Asks the server to rebuild the session from the database.
+        await update({});
         router.refresh();
         toast.success(result.message);
         return;
@@ -233,6 +230,8 @@ function ChangePasswordForm() {
       if (result.ok) {
         toast.success(result.message);
         reset();
+        // Every session was ended on the server, so clear this one and ask for the new password.
+        await signOut({ redirectTo: "/auth/login?reset=success" });
         return;
       }
 

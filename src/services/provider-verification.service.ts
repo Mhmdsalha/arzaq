@@ -1,5 +1,6 @@
 import type { ProviderVerificationStatus, Region } from "@prisma/client";
 
+import { getAdminHref } from "@/lib/admin-path";
 import { prisma } from "@/lib/prisma";
 
 export const REQUIRED_ACCEPTED_OFFERS_FOR_VERIFICATION = 5;
@@ -189,7 +190,7 @@ export async function requestProviderVerification(userId: string, note?: string)
           userId: admin.id,
           type: "SYSTEM",
           message: `طلب توثيق رسمي جديد من مقدم الخدمة: ${user.name}`,
-          link: "/admin/verification",
+          link: getAdminHref("/verification"),
         })),
       });
     }

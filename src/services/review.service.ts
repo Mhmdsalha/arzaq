@@ -16,6 +16,7 @@ export async function createReview(data: CreateReviewInput, giverId: string) {
     select: {
       id: true,
       title: true,
+      status: true,
       authorId: true,
       offers: {
         where: {
@@ -31,6 +32,10 @@ export async function createReview(data: CreateReviewInput, giverId: string) {
 
   if (!job || job.offers.length === 0) {
     throw new Error("لا يمكن تقييم هذا الطلب حالياً");
+  }
+
+  if (job.status !== "COMPLETED") {
+    throw new Error("يمكن التقييم بعد أن يؤكد صاحب الطلب إنجاز العمل");
   }
 
   const acceptedProviderId = job.offers[0]?.providerId;

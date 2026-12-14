@@ -6,8 +6,6 @@ import { safeEnum, safePagination } from "@/lib/queryHelpers";
 import { sanitizeFloat, sanitizeSearchQuery, sanitizeUrlParam } from "@/lib/sanitize";
 import { getCachedListingsWithFilters, getListingsWithFilters, type ListingFiltersInput } from "@/services/listing.service";
 
-export const revalidate = 60;
-
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const filters: ListingFiltersInput = {
@@ -41,13 +39,18 @@ export async function GET(request: NextRequest) {
   };
 
   const session = await auth();
+  // Saved items are personal, so a shared cache must never keep a signed-in response.
+  const cacheControl = session?.user?.id
+    ? "private, no-store"
+    : "public, s-maxage=60, stale-while-revalidate=300";
   const listings = session?.user?.id
     ? await getListingsWithFilters(filters, session.user.id)
     : await getCachedListingsWithFilters(filters);
 
   return NextResponse.json(listings, {
     headers: {
-      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+      "Cache-Control": cacheControl,
+      Vary: "Cookie",
     },
   });
 }

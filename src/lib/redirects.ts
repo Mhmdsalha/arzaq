@@ -1,21 +1,25 @@
-import type { AccountType } from "@prisma/client";
+const FALLBACK_PATH = "/dashboard";
 
-export function getPostLoginRedirect(accountType: AccountType, callbackUrl?: string): string {
-  void accountType;
-
-  if (callbackUrl && callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")) {
-    return callbackUrl;
+/** Accepts paths on this site only. Anything a browser could read as another host is refused. */
+export function getSafeCallbackPath(callbackUrl?: string): string | null {
+  if (!callbackUrl?.startsWith("/")) {
+    return null;
   }
 
-  return "/dashboard";
+  try {
+    const base = "https://arzaq.invalid";
+    const parsed = new URL(callbackUrl, base);
+
+    return parsed.origin === base ? `${parsed.pathname}${parsed.search}${parsed.hash}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getPostLoginRedirect(callbackUrl?: string, defaultPath = FALLBACK_PATH): string {
+  return getSafeCallbackPath(callbackUrl) ?? defaultPath;
 }
 
 export function getAuthRedirect(currentPath: string): string {
   return `/auth/login?callbackUrl=${encodeURIComponent(currentPath)}`;
-}
-
-export function getAuthenticatedRedirect(accountType: AccountType): string {
-  void accountType;
-
-  return "/dashboard";
 }

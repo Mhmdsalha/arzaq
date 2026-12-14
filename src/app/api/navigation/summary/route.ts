@@ -12,5 +12,5 @@ export async function GET() {
 
   const summary = await getNavigationSummary(session.user.id);
 
-  return NextResponse.json(summary);
+  return NextResponse.json(summary, { headers: { "Cache-Control": "private, no-store" } });
 }

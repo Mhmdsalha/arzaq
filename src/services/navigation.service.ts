@@ -43,82 +43,82 @@ export async function getNavigationSummaryFresh(userId: string): Promise<Navigat
     sentOffers,
     acceptedOffers,
   ] = await prisma.$transaction([
-      prisma.user.findFirst({
-        where: {
-          id: userId,
-          deletedAt: null,
-        },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          accountType: true,
-        },
-      }),
-      prisma.profile.findUnique({
-        where: {
-          userId,
-        },
-        select: {
-          avatarUrl: true,
-          bio: true,
-          whatsapp: true,
-          region: true,
-          skills: {
-            select: {
-              skillId: true,
-            },
+    prisma.user.findFirst({
+      where: {
+        id: userId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        accountType: true,
+      },
+    }),
+    prisma.profile.findUnique({
+      where: {
+        userId,
+      },
+      select: {
+        avatarUrl: true,
+        bio: true,
+        whatsapp: true,
+        region: true,
+        skills: {
+          select: {
+            skillId: true,
           },
         },
-      }),
-      prisma.notification.count({
-        where: {
-          userId,
-          isRead: false,
-        },
-      }),
-      prisma.notification.findFirst({
-        where: {
-          userId,
-          isRead: false,
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        select: {
-          id: true,
-          message: true,
-          link: true,
-          createdAt: true,
-        },
-      }),
-      prisma.jobPost.count({
-        where: {
+      },
+    }),
+    prisma.notification.count({
+      where: {
+        userId,
+        isRead: false,
+      },
+    }),
+    prisma.notification.findFirst({
+      where: {
+        userId,
+        isRead: false,
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+      select: {
+        id: true,
+        message: true,
+        link: true,
+        createdAt: true,
+      },
+    }),
+    prisma.jobPost.count({
+      where: {
+        authorId: userId,
+        deletedAt: null,
+      },
+    }),
+    prisma.offer.count({
+      where: {
+        jobPost: {
           authorId: userId,
           deletedAt: null,
         },
-      }),
-      prisma.offer.count({
-        where: {
-          jobPost: {
-            authorId: userId,
-            deletedAt: null,
-          },
-        },
-      }),
-      prisma.offer.count({
-        where: {
-          providerId: userId,
-        },
-      }),
-      prisma.offer.count({
-        where: {
-          providerId: userId,
-          status: "ACCEPTED",
-        },
-      }),
-    ]);
+      },
+    }),
+    prisma.offer.count({
+      where: {
+        providerId: userId,
+      },
+    }),
+    prisma.offer.count({
+      where: {
+        providerId: userId,
+        status: "ACCEPTED",
+      },
+    }),
+  ]);
 
   if (!user) {
     throw new Error("الحساب غير موجود");
@@ -147,12 +147,25 @@ export async function getNavigationSummaryFresh(userId: string): Promise<Navigat
   };
 }
 
+export async function getUnreadSummary(
+  userId: string,
+): Promise<Pick<NavigationSummary, "unreadCount" | "latestUnreadNotification">> {
+  const where = { userId, isRead: false };
+  const [unreadCount, latestUnreadNotification] = await prisma.$transaction([
+    prisma.notification.count({ where }),
+    prisma.notification.findFirst({
+      where,
+      orderBy: { createdAt: "desc" },
+      select: { id: true, message: true, link: true, createdAt: true },
+    }),
+  ]);
+
+  return { unreadCount, latestUnreadNotification };
+}
+
 export type NotificationFilter = "all" | "unread";
 
-export async function getUserNotifications(
-  userId: string,
-  filter: NotificationFilter = "all",
-) {
+export async function getUserNotifications(userId: string, filter: NotificationFilter = "all") {
   const where = {
     userId,
     ...(filter === "unread" ? { isRead: false } : {}),

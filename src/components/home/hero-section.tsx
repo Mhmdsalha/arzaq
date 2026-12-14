@@ -2,11 +2,11 @@ import { BriefcaseBusiness, GraduationCap, Home, Monitor, Search, Wrench } from 
 import Link from "next/link";
 
 const chips = [
-  { label: "رقمي", href: "/jobs?q=رقمي", icon: Monitor },
-  { label: "تعليمي", href: "/jobs?q=تعليمي", icon: GraduationCap },
-  { label: "ميداني", href: "/jobs?q=ميداني", icon: Wrench },
-  { label: "فرص يومية", href: "/jobs?q=فرص يومية", icon: BriefcaseBusiness },
-  { label: "عمل من البيت", href: "/jobs?q=عمل من البيت", icon: Home },
+  { label: "رقمي", href: "/jobs?category=digital", icon: Monitor },
+  { label: "تعليمي", href: "/jobs?category=education", icon: GraduationCap },
+  { label: "ميداني", href: "/jobs?category=field", icon: Wrench },
+  { label: "فرص يومية", href: "/jobs?category=daily", icon: BriefcaseBusiness },
+  { label: "عمل من البيت", href: "/jobs?category=remote", icon: Home },
 ];
 
 const stats = [

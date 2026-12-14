@@ -114,7 +114,7 @@ export async function changePasswordAction(input: ChangePasswordInput): Promise<
     };
   }
 
-  return { ok: true, message: "تم تغيير كلمة المرور بنجاح" };
+  return { ok: true, message: "تم تغيير كلمة المرور. سجّل الدخول من جديد" };
 }
 
 export async function switchAccountTypeAction(

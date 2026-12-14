@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 
-import { redis } from "@/lib/redis";
+import { incrementCounter } from "@/lib/counterStore";
 
 type RateLimitOptions = {
   limit: number;
@@ -15,7 +15,6 @@ type RateLimitResult = {
 };
 
 export const rateLimiters = {
-  login: (key: string) => rateLimit(`login:${key}`, { limit: 20, windowSeconds: 15 * 60 }),
   register: (key: string) => rateLimit(`register:${key}`, { limit: 5, windowSeconds: 60 * 60 }),
   createJob: (userId: string) =>
     rateLimit(`create-job:${userId}`, { limit: 10, windowSeconds: 60 * 60 }),
@@ -39,46 +38,25 @@ export const rateLimiters = {
   upload: (userId: string) => rateLimit(`upload:${userId}`, { limit: 40, windowSeconds: 60 * 60 }),
   passwordReset: (key: string) =>
     rateLimit(`password-reset:${key}`, { limit: 5, windowSeconds: 60 * 60 }),
+  // Codes are also capped per code in the database. These limits slow down guessing across codes.
+  codeAttempt: (email: string) =>
+    rateLimit(`code-attempt:${email}`, { limit: 15, windowSeconds: 60 * 60 }),
+  // Generous on purpose: many people in Gaza share one public IP address.
+  authByIp: (ip: string) => rateLimit(`auth-ip:${ip}`, { limit: 60, windowSeconds: 15 * 60 }),
 };
 
 export async function rateLimit(key: string, options: RateLimitOptions): Promise<RateLimitResult> {
-  if (!redis) {
-    return {
-      success: true,
-      limit: options.limit,
-      remaining: options.limit,
-      resetSeconds: options.windowSeconds,
-    };
-  }
+  const { count, ttlSeconds } = await incrementCounter(
+    `arzaq:rate-limit:${hashKey(key)}`,
+    options.windowSeconds,
+  );
 
-  const redisKey = `arzaq:rate-limit:${hashKey(key)}`;
-  let count: number;
-
-  try {
-    count = await redis.incr(redisKey);
-
-    if (count === 1) {
-      await redis.expire(redisKey, options.windowSeconds);
-    }
-
-    const ttl = await redis.ttl(redisKey);
-
-    return {
-      success: count <= options.limit,
-      limit: options.limit,
-      remaining: Math.max(options.limit - count, 0),
-      resetSeconds: ttl > 0 ? ttl : options.windowSeconds,
-    };
-  } catch (error) {
-    console.error("Rate limiter failed open:", error);
-
-    return {
-      success: true,
-      limit: options.limit,
-      remaining: options.limit,
-      resetSeconds: options.windowSeconds,
-    };
-  }
+  return {
+    success: count <= options.limit,
+    limit: options.limit,
+    remaining: Math.max(options.limit - count, 0),
+    resetSeconds: ttlSeconds,
+  };
 }
 
 export function rateLimitHeaders(result: RateLimitResult): HeadersInit {

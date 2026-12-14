@@ -1,14 +1,14 @@
 "use client";
 
 import { X } from "lucide-react";
-import Image from "next/image";
 import { useState } from "react";
 
 type PaymentProofPreviewProps = {
-  proofUrl: string;
+  requestId: string;
 };
 
-export function PaymentProofPreview({ proofUrl }: PaymentProofPreviewProps) {
+export function PaymentProofPreview({ requestId }: PaymentProofPreviewProps) {
+  const proofUrl = `/api/payment-proof/${requestId}`;
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -40,11 +40,10 @@ export function PaymentProofPreview({ proofUrl }: PaymentProofPreviewProps) {
             </div>
 
             <div className="max-h-[75svh] overflow-auto bg-black/30 p-3">
-              <Image
+              {/* eslint-disable-next-line @next/next/no-img-element -- the optimizer cannot read a private file */}
+              <img
                 src={proofUrl}
                 alt="إشعار الدفع"
-                width={1200}
-                height={800}
                 className="mx-auto max-h-[70svh] w-auto max-w-full rounded-2xl object-contain"
               />
             </div>
