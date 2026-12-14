@@ -18,14 +18,16 @@ Arzaq is designed as a lightweight, mobile-first local services marketplace for:
 - Login with email or phone number.
 - Email verification through official verification codes.
 - Job/service requests reviewed by admins before public publishing.
-- Clear job states: pending review, needs edit, open, and closed.
+- Clear job states: pending review, needs edit, open, in progress, completed, and closed.
 - Offers can only be submitted by service providers.
 - A client can accept one offer, which closes the request workflow.
 - Client privacy protection: the client's WhatsApp number is only visible to the accepted provider.
 - Providers can enable or disable their public WhatsApp contact button.
 - Public provider profiles with skills, reviews, portfolio links, ratings, and verification progress.
-- Interactive star rating after completed work.
-- Internal notification system, with gradual real-time improvements.
+- Star ratings that open only after the client confirms the work is done.
+- A store with atomic stock, order tracking, and buyer disputes reviewed by admins.
+- Monthly store plans that end on their own and can be renewed.
+- Internal notification system.
 - Admin dashboard for jobs, users, verification requests, reports, and audit logs.
 - Secure image uploads to Cloudflare R2 with file type and size restrictions.
 - Arabic RTL-first interface, mobile-first design, and low-bandwidth-friendly UX.
@@ -62,7 +64,7 @@ src/
   constants/           Shared labels, navigation, and configuration
   hooks/               Client-side React hooks
   types/               Shared TypeScript types
-  mock/                Legacy/fallback UI data
+  mock/                Static category and region lists for the UI
   providers/           React context providers
   styles/              Global CSS and font setup
 ```
@@ -78,6 +80,8 @@ Key architectural rules:
 ## Local Development
 
 ### 1. Install dependencies
+
+Node.js 22.12 or newer is required.
 
 ```bash
 npm install
@@ -139,7 +143,18 @@ CLOUDFLARE_R2_PUBLIC_URL=""
 NEXT_PUBLIC_R2_PUBLIC_URL=""
 ```
 
-`DATABASE_URL_UNPOOLED` is optional for the running Vercel app, but should be configured wherever Prisma migrations are executed.
+Recommended in production:
+
+| Variable | Why |
+| --- | --- |
+| `DATABASE_URL_UNPOOLED` | Direct connection for migrations, which run in the production build |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared rate limits. Without them each server instance counts on its own |
+| `PAYMENT_BANK_ACCOUNT`, `PAYMENT_PAYPAL_EMAIL`, `PAYMENT_JAWAL_PAY_NUMBER` | Where sellers pay for a plan. A method without its value is hidden |
+| `CLOUDFLARE_R2_PRIVATE_BUCKET_NAME` | A bucket without public access for payment proofs |
+
+### Database migrations on deploy
+
+Vercel runs `npm run vercel-build`. A production deploy applies pending migrations, then builds. If a migration fails, the build stops and the previous deployment stays live. Preview deploys skip migrations.
 
 ### 3. Prepare the database
 
@@ -148,6 +163,8 @@ npm run db:generate
 npm run db:migrate
 npm run db:seed
 ```
+
+The seed adds categories and skills. It creates an admin only when `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set.
 
 ### 4. Start the dev server
 
@@ -167,6 +184,9 @@ http://localhost:3000
 npm run dev                 # Start Next.js with Turbopack
 npm run build               # Production build
 npm run lint                # Run ESLint
+npm run typecheck           # Run TypeScript checks
+npm test                    # Unit tests
+npm run test:db             # Database tests, need TEST_DATABASE_URL (local Postgres)
 npm run format              # Format files with Prettier
 npm run db:studio           # Open Prisma Studio
 npm run db:migrate          # Run development migrations
@@ -180,22 +200,28 @@ npm run security:audit      # Run npm audit at moderate level
 Run the following before any deployment:
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
 npm run lint
+npm test
+npm run test:db
 npm run build
-npm run test:e2e:smoke
 npm run security:audit
 ```
 
-There is a currently reviewed `npm audit` warning related to a transitive dependency inside `next-auth@5 beta` and `nodemailer`. Arzaq does not pass user-controlled values into the affected SMTP options, and `npm audit fix --force` is intentionally avoided because it downgrades/breaks the current NextAuth v5 App Router setup.
+GitHub Actions runs the same checks on every pull request. `npm run test:e2e:smoke` runs the main scenario against the database in `.env` and writes test accounts to it, so never point it at production.
+
+`package.json` has `overrides` for `nodemailer`, `postcss`, `effect` and `deepmerge-ts`. They replace vulnerable versions that `next-auth`, `next` and `prisma` still ask for. Remove each one when its parent package updates.
 
 ## Security
 
 The system includes several security layers:
 
-- Security headers in `next.config.ts`.
-- CSRF protection for sensitive API routes.
-- Rate limiting through Upstash Redis.
+- Security headers in `next.config.ts`, and a Content Security Policy with a new nonce per request in `src/proxy.ts`.
+- Roles, bans and session revocation are read from the database, never from the browser.
+- CSRF tokens tied to one user for one hour.
+- Login and one-time code limits that apply to every login path.
+- Rate limiting through Upstash Redis, with an in-memory fallback.
+- Payment proofs served only to their owner and to admins.
 - Password hashing with bcryptjs.
 - Zod validation for important forms and Server Actions.
 - Input sanitization for text, links, and phone numbers.
@@ -203,7 +229,7 @@ The system includes several security layers:
 - Account-type restrictions for job posting and offer submission.
 - Privacy-aware contact visibility rules.
 - Audit logging for sensitive actions.
-- Secure upload constraints for file type, size, and generated storage keys.
+- Upload checks on the real file content, size, and owner.
 
 See [SECURITY.md](./SECURITY.md) for more details.
 
@@ -232,7 +258,6 @@ Review [LAUNCH_CHECKLIST.md](./LAUNCH_CHECKLIST.md) before launching.
 
 ## Near-Term Roadmap
 
-- Improve real-time notifications.
 - Improve infinite scroll and optimistic UI in marketplace lists.
 - Turn hero metrics into live statistics or explicitly stated launch goals.
 - Improve admin analytics and moderation workflows.

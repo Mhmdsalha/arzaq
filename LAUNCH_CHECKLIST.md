@@ -16,15 +16,8 @@
 - [ ] استخدام Neon branch مخصص للإنتاج.
 - [ ] ضبط `DATABASE_URL` كرابط pooled.
 - [ ] ضبط `DATABASE_URL_UNPOOLED` كرابط direct للمigrations.
-- [ ] تشغيل:
-
-```bash
-npm run db:deploy
-npm run db:generate
-```
-
-- [ ] التأكد من وجود حساب أدمن.
-- [ ] عدم استخدام بيانات seed التجريبية في الإنتاج العام.
+- [ ] التأكد من نجاح `prisma migrate deploy` في سجل بناء الإنتاج، فهو يعمل تلقائياً مع كل نشر.
+- [ ] إنشاء حساب الأدمن عبر `npm run db:provision` مع `ADMIN_EMAIL` و `ADMIN_PASSWORD`.
 
 ## 3. التخزين والملفات
 
@@ -32,6 +25,8 @@ npm run db:generate
 - [ ] تفعيل public access أو custom domain للصور.
 - [ ] ضبط CORS للواجهة الرسمية فقط.
 - [ ] ضبط مفاتيح R2 في Vercel.
+- [ ] إنشاء bucket خاص لإثباتات الدفع وضبط `CLOUDFLARE_R2_PRIVATE_BUCKET_NAME` (اختياري ومفضّل).
+- [ ] ضبط بيانات الدفع `PAYMENT_*`. بدونها تبقى صفحة شراء الباقات مغلقة.
 - [ ] اختبار رفع صورة بروفايل وحذف/استبدال الصورة القديمة.
 
 ## 4. البريد الإلكتروني
@@ -47,10 +42,11 @@ npm run db:generate
 - [ ] تشغيل:
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
 npm run lint
+npm test
+npm run test:db
 npm run build
-npm run test:e2e:smoke
 npm run security:audit
 ```
 
@@ -76,11 +72,12 @@ npm run security:audit
 
 ## 7. الإدارة والتشغيل
 
-- [ ] اختبار تسجيل دخول الأدمن من `/admin/login`.
+- [ ] اختبار تسجيل دخول الأدمن من `/auth/login`.
 - [ ] اختبار إضافة أدمن جديد.
 - [ ] اختبار مراجعة الطلبات.
 - [ ] اختبار طلب تعديل طلب وإرسال إشعار للعميل.
 - [ ] اختبار توثيق مقدم خدمة من لوحة الإدارة.
+- [ ] اختبار اعتراض المشتري على طلب متجر وحسمه من الإدارة.
 - [ ] مراجعة Audit Logs.
 
 ## 8. قرار الإطلاق
@@ -88,7 +85,7 @@ npm run security:audit
 لا يتم الإطلاق إلا إذا كانت البنود التالية ناجحة:
 
 - [ ] build ناجح.
-- [ ] smoke test ناجح.
+- [ ] فحوصات GitHub Actions ناجحة.
 - [ ] لا توجد أخطاء TypeScript.
 - [ ] لا توجد أخطاء ESLint.
 - [ ] المسار الكامل يعمل من التسجيل حتى قبول العرض.
