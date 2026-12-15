@@ -1,26 +1,17 @@
-import type { Prisma, Region, WorkMode } from "@prisma/client";
+import { Prisma, type Region } from "@prisma/client";
 import { cache } from "react";
 
-import { skillsByCategory } from "@/constants/skill-categories";
+import { formatPriceRange, toPriceRange } from "@/constants/prices";
 import { getEffectiveStorePlan } from "@/constants/store-plans";
 import { isDatabaseConnectionError, isDatabaseTemporarilyUnavailable, prisma } from "@/lib/prisma";
 import { sanitizeSearchQuery } from "@/lib/sanitize";
+import { formatWorkingHours, parseWorkingHours } from "@/lib/working-hours";
+import type { ProfileInput } from "@/schemas/profile.schema";
+import { priceRangeData } from "@/schemas/price.schema";
 import type { ProviderProfile } from "@/types/marketplace";
 import type { ProfileEditorData } from "@/types/profile";
 
-type UpdateProfileInput = {
-  name: string;
-  title?: string;
-  bio?: string;
-  region: Region;
-  workMode: WorkMode;
-  skills: string[];
-  whatsapp?: string;
-  showWhatsapp: boolean;
-  avatarUrl?: string;
-  portfolioUrls: string[];
-  isAvailable: boolean;
-};
+type UpdateProfileInput = ProfileInput;
 
 const fallbackAvatar =
   "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80";
@@ -51,6 +42,12 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
             showWhatsapp: true,
             portfolioUrls: true,
             isAvailable: true,
+            priceMin: true,
+            priceMax: true,
+            priceUnit: true,
+            yearsExperience: true,
+            serviceAreas: true,
+            workingHours: true,
             skills: {
               select: {
                 skillId: true,
@@ -93,6 +90,12 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
         showWhatsapp: true,
         portfolioUrls: true,
         isAvailable: true,
+        priceMin: true,
+        priceMax: true,
+        priceUnit: true,
+        yearsExperience: true,
+        serviceAreas: true,
+        workingHours: true,
         skills: {
           select: {
             skillId: true,
@@ -100,6 +103,8 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
         },
       },
     }));
+
+  const workingHours = parseWorkingHours(profile.workingHours);
 
   return {
     profile: {
@@ -119,6 +124,14 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
       portfolioUrls: profile.portfolioUrls,
       skillIds: profile.skills.map((skill) => skill.skillId),
       isAvailable: profile.isAvailable,
+      priceMin: profile.priceMin?.toString() ?? "",
+      priceMax: profile.priceMax?.toString() ?? "",
+      priceUnit: profile.priceUnit ?? "",
+      yearsExperience: profile.yearsExperience?.toString() ?? "",
+      serviceAreas: profile.serviceAreas,
+      workingDays: workingHours?.days ?? [],
+      workFrom: workingHours?.from ?? "",
+      workTo: workingHours?.to ?? "",
     },
     skills,
   };
@@ -163,6 +176,19 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
     }
   }
 
+  const providerDetails = {
+    ...priceRangeData(input),
+    yearsExperience: input.yearsExperience === "" ? null : Number(input.yearsExperience),
+    // The home region is implied; storing it again would only add noise.
+    serviceAreas: [...new Set(input.serviceAreas)].filter(
+      (area) => area !== input.region && area !== "ONLINE",
+    ),
+    workingHours:
+      input.workingDays.length > 0
+        ? { days: [...new Set(input.workingDays)].sort(), from: input.workFrom, to: input.workTo }
+        : Prisma.DbNull,
+  } satisfies Prisma.ProfileUpdateInput;
+
   const providerProfileData: Prisma.ProfileUpdateInput =
     user.accountType === "PROVIDER"
       ? {
@@ -172,6 +198,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
           isAvailable: input.isAvailable,
           showWhatsapp,
           portfolioUrls,
+          ...providerDetails,
           skills: {
             deleteMany: {},
             create: skillIds.map((skillId) => ({
@@ -208,8 +235,6 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
       },
       create: {
         userId,
-        title,
-        bio,
         region: input.region,
         workMode: user.accountType === "PROVIDER" ? input.workMode : "BOTH",
         avatarUrl,
@@ -221,6 +246,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
               bio,
               isAvailable: input.isAvailable,
               portfolioUrls,
+              ...providerDetails,
               skills: {
                 create: skillIds.map((skillId) => ({
                   skill: {
@@ -302,7 +328,16 @@ function buildProvidersWhere(filters: ProviderFilters): Prisma.UserWhereInput {
     deletedAt: null,
     isBanned: false,
     AND: [
-      ...(filters.region ? [{ profile: { region: filters.region } }] : []),
+      ...(filters.region
+        ? [
+            {
+              OR: [
+                { profile: { region: filters.region } },
+                { profile: { serviceAreas: { has: filters.region } } },
+              ],
+            },
+          ]
+        : []),
       ...(filters.trustedOnly ? [{ profile: { isTrusted: true } }] : []),
       ...(filters.category ? [buildCategoryWhere(filters.category)] : []),
       ...(query
@@ -326,9 +361,7 @@ function buildCategoryWhere(category: string): Prisma.UserWhereInput {
     return { profile: { workMode: { in: ["ONLINE", "BOTH"] } } };
   }
 
-  const skillNames = Object.hasOwn(skillsByCategory, category) ? skillsByCategory[category] : [];
-
-  return { profile: { skills: { some: { skill: { name: { in: [...skillNames] } } } } } };
+  return { profile: { skills: { some: { skill: { category: { slug: category } } } } } };
 }
 
 export const getFeaturedProvidersForHome = cache(
@@ -412,6 +445,12 @@ function publicProviderSelect() {
         avgRating: true,
         totalReviews: true,
         isTrusted: true,
+        priceMin: true,
+        priceMax: true,
+        priceUnit: true,
+        yearsExperience: true,
+        serviceAreas: true,
+        workingHours: true,
         portfolioItems: {
           orderBy: {
             createdAt: "desc",
@@ -478,6 +517,12 @@ function publicProviderCardSelect() {
         avgRating: true,
         totalReviews: true,
         isTrusted: true,
+        priceMin: true,
+        priceMax: true,
+        priceUnit: true,
+        yearsExperience: true,
+        serviceAreas: true,
+        workingHours: true,
         skills: {
           select: {
             skill: {
@@ -523,6 +568,7 @@ function mapPublicProvider(provider: PublicProviderPayload): ProviderProfile {
     storePlan: getEffectiveStorePlan(provider),
     whatsapp: profile?.showWhatsapp ? (profile.whatsapp ?? "") : "",
     portfolioUrls: profile?.portfolioUrls ?? [],
+    ...mapProviderDetails(profile),
     portfolio:
       profile?.portfolioItems.map((item) => ({
         id: item.id,
@@ -558,7 +604,30 @@ function mapPublicProviderCard(provider: PublicProviderCardPayload): ProviderPro
     storePlan: getEffectiveStorePlan(provider),
     whatsapp: profile?.showWhatsapp ? (profile.whatsapp ?? "") : "",
     portfolioUrls: profile?.portfolioUrls ?? [],
+    ...mapProviderDetails(profile),
     portfolio: [],
     reviews: [],
+  };
+}
+
+function mapProviderDetails(
+  profile: {
+    priceMin: Prisma.Decimal | null;
+    priceMax: Prisma.Decimal | null;
+    priceUnit: ProviderProfile["priceUnit"];
+    yearsExperience: number | null;
+    serviceAreas: Region[];
+    workingHours: Prisma.JsonValue;
+  } | null,
+) {
+  const price = profile ? toPriceRange(profile) : null;
+  const hours = profile ? parseWorkingHours(profile.workingHours) : null;
+
+  return {
+    priceLabel: price ? formatPriceRange(price) : null,
+    priceUnit: price?.unit ?? null,
+    yearsExperience: profile?.yearsExperience ?? null,
+    serviceAreas: profile?.serviceAreas ?? [],
+    workingHoursLabel: hours ? formatWorkingHours(hours) : null,
   };
 }

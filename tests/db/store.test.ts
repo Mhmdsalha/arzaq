@@ -132,10 +132,15 @@ describe("listing images", () => {
 describe("provider search", () => {
   it("filters and counts in the database", async () => {
     const marker = randomUUID();
+    const field = await prisma.category.upsert({
+      where: { slug: "field" },
+      update: {},
+      create: { name: "ميداني", slug: "field" },
+    });
     const skill = await prisma.skill.upsert({
       where: { slug: "سباكة" },
-      update: {},
-      create: { name: "سباكة", slug: "سباكة" },
+      update: { categoryId: field.id },
+      create: { name: "سباكة", slug: "سباكة", categoryId: field.id },
     });
 
     for (let index = 0; index < 12; index += 1) {

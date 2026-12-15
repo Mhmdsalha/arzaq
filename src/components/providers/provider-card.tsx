@@ -1,4 +1,4 @@
-import { BadgeCheck, BriefcaseBusiness, MapPin } from "lucide-react";
+import { BadgeCheck, BriefcaseBusiness, MapPin, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -43,6 +43,12 @@ export function ProviderCard({ provider }: { provider: ProviderProfile }) {
               <BriefcaseBusiness className="size-4 text-primary" />
               {provider.completedJobs} عمل
             </span>
+            {provider.priceLabel ? (
+              <span className="flex items-center gap-1 font-semibold text-slate-700">
+                <Wallet className="size-4 text-primary" />
+                {provider.priceLabel}
+              </span>
+            ) : null}
           </div>
         </div>
       </div>

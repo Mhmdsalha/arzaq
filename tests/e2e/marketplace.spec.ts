@@ -85,14 +85,19 @@ test("a provider finds the job and sends an offer", async ({ browser }) => {
   const page = await logIn(browser, accounts.provider.email);
 
   await page.goto("/jobs");
-  await page.getByRole("link", { name: new RegExp(jobTitle) }).first().click();
+  await page
+    .getByRole("link", { name: new RegExp(jobTitle) })
+    .first()
+    .click();
   await page.waitForURL(/\/jobs\/[^/]+$/);
   jobUrl = page.url();
 
   await page
     .getByLabel("رسالة العرض")
     .fill("مرحباً، أصمم شعارات منذ سنوات، وأسلمك ثلاث أفكار أولية خلال يومين.");
-  await page.getByLabel("السعر المقترح").fill("90₪");
+  await page.getByLabel("من", { exact: true }).fill("90");
+  await page.getByLabel("إلى (اختياري)").fill("120");
+  await page.getByLabel("الوحدة").selectOption("PROJECT");
   await page.getByLabel("مدة التسليم").fill("3 أيام");
   await page.getByRole("button", { name: "إرسال العرض" }).click();
   await expect(page.getByText(/تم إرسال عرضك|تم تقديم عرضك/).first()).toBeVisible();
@@ -105,6 +110,7 @@ test("the client accepts the offer", async ({ browser }) => {
 
   await page.goto(`/dashboard/jobs/${jobId}/offers`);
   await expect(page.getByText(accounts.provider.name).first()).toBeVisible();
+  await expect(page.getByText(/90–120.*₪ للمشروع/).first()).toBeVisible();
   await page.getByRole("button", { name: "قبول العرض" }).first().click();
   await page.getByRole("button", { name: "تأكيد القبول" }).click();
   await expect(page.getByText(/مقبول|تم قبول/).first()).toBeVisible();
@@ -115,7 +121,10 @@ test("the client orders from the store and the seller confirms", async ({ browse
   const page = await logIn(browser, client.email);
 
   await page.goto("/store");
-  await page.getByRole("link", { name: /صابون زيت زيتون بلدي/ }).first().click();
+  await page
+    .getByRole("link", { name: /صابون زيت زيتون بلدي/ })
+    .first()
+    .click();
   await page.waitForURL(/\/store\/[^/]+$/);
   await page.getByRole("button", { name: "اطلب عبر المنصة" }).click();
   await page.getByRole("button", { name: "زيادة الكمية" }).click();

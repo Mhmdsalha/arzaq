@@ -68,6 +68,13 @@ export type ProviderProfile = {
   storePlan: "GAZA" | "MAJDAL" | "QUDS";
   whatsapp: string;
   portfolioUrls?: string[];
+  /** "50–80 ₪ للساعة", or null when the provider gave no price. */
+  priceLabel: string | null;
+  priceUnit: "VISIT" | "HOUR" | "DAY" | "METER" | "PROJECT" | null;
+  yearsExperience: number | null;
+  /** Regions served besides `region`. */
+  serviceAreas: RegionKey[];
+  workingHoursLabel: string | null;
   portfolio: PortfolioItem[];
   reviews: Review[];
 };

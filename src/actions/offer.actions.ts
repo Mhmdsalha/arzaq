@@ -175,7 +175,6 @@ function sanitizeCreateOfferInput(input: CreateOfferInput): CreateOfferInput {
     ...input,
     jobPostId: sanitizeText(input.jobPostId),
     message: sanitizeText(input.message),
-    price: sanitizeText(input.price ?? ""),
     duration: sanitizeText(input.duration ?? ""),
   };
 }
@@ -184,7 +183,6 @@ function sanitizeUpdateOfferInput(input: UpdateOfferInput): UpdateOfferInput {
   return {
     ...input,
     message: sanitizeText(input.message),
-    price: sanitizeText(input.price ?? ""),
     duration: sanitizeText(input.duration ?? ""),
   };
 }

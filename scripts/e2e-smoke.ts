@@ -142,7 +142,9 @@ async function main() {
     {
       jobPostId: job.id,
       message: "أستطيع تنفيذ هذا الطلب بجودة عالية ضمن المدة المطلوبة.",
-      price: "90₪",
+      priceMin: "90",
+      priceMax: "",
+      priceUnit: "PROJECT",
       duration: "يومان",
     },
     provider.id,

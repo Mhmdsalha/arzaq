@@ -11,6 +11,7 @@ import { createOfferAction, updateOfferAction } from "@/actions/offer.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { priceUnitLabels, priceUnitValues } from "@/constants/prices";
 import { refreshNavigationSummary } from "@/hooks/useUnreadCount";
 import { createOfferSchema, type CreateOfferInput } from "@/schemas/offer.schema";
 import type { OfferFormDefaults } from "@/types/offer";
@@ -39,7 +40,9 @@ export function OfferForm({
     defaultValues: {
       jobPostId,
       message: defaults?.message ?? "",
-      price: defaults?.price === "حسب الاتفاق" ? "" : (defaults?.price ?? ""),
+      priceMin: defaults?.priceMin ?? "",
+      priceMax: defaults?.priceMax ?? "",
+      priceUnit: defaults?.priceUnit ?? "",
       duration: defaults?.duration === "حسب الاتفاق" ? "" : (defaults?.duration ?? ""),
     },
   });
@@ -50,7 +53,9 @@ export function OfferForm({
         mode === "edit" && offerId
           ? await updateOfferAction(offerId, {
               message: values.message,
-              price: values.price,
+              priceMin: values.priceMin,
+              priceMax: values.priceMax,
+              priceUnit: values.priceUnit,
               duration: values.duration,
             })
           : await createOfferAction(values);
@@ -86,18 +91,66 @@ export function OfferForm({
         {errors.message ? <p className="text-sm text-red-600">{errors.message.message}</p> : null}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset className="grid gap-3 sm:grid-cols-3">
+        <legend className="mb-2 text-sm font-medium">
+          السعر المقترح بالشيكل <span className="font-normal text-slate-500">(اختياري)</span>
+        </legend>
         <div className="grid gap-2">
-          <Label htmlFor={`offer-price-${jobPostId}`}>السعر المقترح</Label>
+          <Label htmlFor={`offer-price-min-${jobPostId}`} className="text-xs text-slate-600">
+            من
+          </Label>
           <Input
-            id={`offer-price-${jobPostId}`}
-            placeholder="50₪ / حسب الاتفاق"
-            aria-invalid={Boolean(errors.price)}
-            {...register("price")}
+            id={`offer-price-min-${jobPostId}`}
+            inputMode="decimal"
+            dir="ltr"
+            placeholder="50"
+            aria-invalid={Boolean(errors.priceMin)}
+            {...register("priceMin")}
           />
-          {errors.price ? <p className="text-sm text-red-600">{errors.price.message}</p> : null}
+          {errors.priceMin ? (
+            <p className="text-sm text-red-600">{errors.priceMin.message}</p>
+          ) : null}
         </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`offer-price-max-${jobPostId}`} className="text-xs text-slate-600">
+            إلى (اختياري)
+          </Label>
+          <Input
+            id={`offer-price-max-${jobPostId}`}
+            inputMode="decimal"
+            dir="ltr"
+            placeholder="80"
+            aria-invalid={Boolean(errors.priceMax)}
+            {...register("priceMax")}
+          />
+          {errors.priceMax ? (
+            <p className="text-sm text-red-600">{errors.priceMax.message}</p>
+          ) : null}
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`offer-price-unit-${jobPostId}`} className="text-xs text-slate-600">
+            الوحدة
+          </Label>
+          <select
+            id={`offer-price-unit-${jobPostId}`}
+            className="h-10 w-full rounded-xl border border-input bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-invalid={Boolean(errors.priceUnit)}
+            {...register("priceUnit")}
+          >
+            <option value="">اختر</option>
+            {priceUnitValues.map((unit) => (
+              <option key={unit} value={unit}>
+                {priceUnitLabels[unit]}
+              </option>
+            ))}
+          </select>
+          {errors.priceUnit ? (
+            <p className="text-sm text-red-600">{errors.priceUnit.message}</p>
+          ) : null}
+        </div>
+      </fieldset>
 
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={`offer-duration-${jobPostId}`}>مدة التسليم</Label>
           <Input
