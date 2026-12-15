@@ -1,60 +1,50 @@
-import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 
-import { R2_BUCKET, R2_PUBLIC_URL, r2Client } from "@/lib/r2";
-
-export type UploadFolder = "avatars" | "portfolio" | "listings" | "payment-proofs";
-
-export async function getPresignedUploadUrl(key: string, contentType: string): Promise<string> {
-  const command = new PutObjectCommand({
-    Bucket: R2_BUCKET,
-    Key: key,
-    ContentType: contentType,
-  });
-
-  return getSignedUrl(r2Client, command, { expiresIn: 300 });
-}
+import { R2_BUCKET, R2_PRIVATE_BUCKET, R2_PUBLIC_URL, r2Client } from "@/lib/r2";
 
 export async function uploadToR2({
   key,
   body,
   contentType,
-  cacheControl = "public, max-age=31536000, immutable",
+  isPrivate = false,
 }: {
   key: string;
   body: Buffer;
   contentType: string;
-  cacheControl?: string;
+  isPrivate?: boolean;
 }): Promise<void> {
-  const command = new PutObjectCommand({
-    Bucket: R2_BUCKET,
-    Key: key,
-    Body: body,
-    ContentType: contentType,
-    CacheControl: cacheControl,
-  });
-
-  await r2Client.send(command);
+  await r2Client.send(
+    new PutObjectCommand({
+      Bucket: isPrivate ? R2_PRIVATE_BUCKET : R2_BUCKET,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+      CacheControl: isPrivate ? "private, no-store" : "public, max-age=31536000, immutable",
+    }),
+  );
 }
 
 export async function deleteFromR2(key: string): Promise<void> {
-  const command = new DeleteObjectCommand({
-    Bucket: R2_BUCKET,
-    Key: key,
-  });
+  await r2Client.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: key }));
+}
 
-  await r2Client.send(command);
+/** Reads a private file. Files uploaded before the private bucket existed are in the main one. */
+export async function readPrivateFile(key: string): Promise<Uint8Array | null> {
+  for (const bucket of new Set([R2_PRIVATE_BUCKET, R2_BUCKET])) {
+    try {
+      const object = await r2Client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+
+      return (await object.Body?.transformToByteArray()) ?? null;
+    } catch (error) {
+      if (!(error instanceof Error) || !["NoSuchKey", "NotFound"].includes(error.name)) {
+        throw error;
+      }
+    }
+  }
+
+  return null;
 }
 
 export function getPublicUrl(key: string): string {
-  return `${R2_PUBLIC_URL.replace(/\/$/, "")}/${key}`;
-}
-
-export function generateFileKey(folder: UploadFolder, userId: string, fileName: string): string {
-  const extension = fileName.split(".").pop()?.toLowerCase() ?? "bin";
-  const safeExtension = extension.replace(/[^a-z0-9]/g, "") || "bin";
-  const timestamp = Date.now();
-  const random = crypto.randomUUID();
-
-  return `${folder}/${userId}/${timestamp}-${random}.${safeExtension}`;
+  return `${R2_PUBLIC_URL.replace(/\/+$/, "")}/${key}`;
 }

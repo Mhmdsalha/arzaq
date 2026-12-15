@@ -6,6 +6,7 @@ declare module "next-auth" {
     role: UserRole;
     accountType: AccountType;
     isVerified: boolean;
+    sessionVersion: number;
   }
 
   interface Session {
@@ -23,5 +24,6 @@ declare module "next-auth/jwt" {
     role?: UserRole;
     accountType?: AccountType;
     isVerified?: boolean;
+    sessionVersion?: number;
   }
 }

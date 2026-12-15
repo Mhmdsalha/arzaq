@@ -22,13 +22,19 @@ import type { ReceivedOfferItem, UserOfferItem } from "@/types/offer";
 export function OfferCard(
   props:
     | { variant: "submitted"; offer: UserOfferItem }
-    | { variant: "received"; offer: ReceivedOfferItem; jobId: string },
+    | { variant: "received"; offer: ReceivedOfferItem; jobId: string; isJobCompleted: boolean },
 ) {
   if (props.variant === "submitted") {
     return <SubmittedOfferCard offer={props.offer} />;
   }
 
-  return <ReceivedOfferCard offer={props.offer} jobId={props.jobId} />;
+  return (
+    <ReceivedOfferCard
+      offer={props.offer}
+      jobId={props.jobId}
+      isJobCompleted={props.isJobCompleted}
+    />
+  );
 }
 
 function SubmittedOfferCard({ offer }: { offer: UserOfferItem }) {
@@ -102,7 +108,9 @@ function SubmittedOfferCard({ offer }: { offer: UserOfferItem }) {
         </div>
       ) : null}
 
-      {offer.status === "ACCEPTED" && !offer.reviewedByCurrentUser ? (
+      {offer.status === "ACCEPTED" &&
+      offer.job.status === "COMPLETED" &&
+      !offer.reviewedByCurrentUser ? (
         <ReviewForm
           receiverId={offer.job.ownerId}
           jobPostId={offer.job.id}
@@ -149,7 +157,15 @@ function SubmittedOfferCard({ offer }: { offer: UserOfferItem }) {
   );
 }
 
-function ReceivedOfferCard({ offer, jobId }: { offer: ReceivedOfferItem; jobId: string }) {
+function ReceivedOfferCard({
+  offer,
+  jobId,
+  isJobCompleted,
+}: {
+  offer: ReceivedOfferItem;
+  jobId: string;
+  isJobCompleted: boolean;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [confirmAction, setConfirmAction] = useState<"accept" | "reject" | null>(null);
@@ -238,8 +254,12 @@ function ReceivedOfferCard({ offer, jobId }: { offer: ReceivedOfferItem; jobId: 
           </>
         ) : null}
       </div>
-      <span className="sr-only">طلب مرتبط: {jobId}</span>
-      {offer.status === "ACCEPTED" && !offer.reviewedByCurrentUser ? (
+      {offer.status === "ACCEPTED" && !isJobCompleted ? (
+        <p className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+          بعد انتهاء العمل، اضغط «تم الإنجاز» في صفحة طلباتي لتتمكن من التقييم.
+        </p>
+      ) : null}
+      {offer.status === "ACCEPTED" && isJobCompleted && !offer.reviewedByCurrentUser ? (
         <ReviewForm receiverId={offer.provider.id} jobPostId={jobId} receiverName={offer.provider.name} />
       ) : null}
 

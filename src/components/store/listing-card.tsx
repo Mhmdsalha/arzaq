@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { SaveListingButton } from "@/components/store/save-listing-button";
 import { Button } from "@/components/ui/button";
-import { deliveryMethodLabels, listingTypeLabels } from "@/constants/store";
+import { deliveryMethodLabels } from "@/constants/store";
 import { regionLabels } from "@/constants/regions";
 import { cn } from "@/lib/utils";
 import type { ListingListItem } from "@/types/store";

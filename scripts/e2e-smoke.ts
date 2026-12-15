@@ -2,7 +2,12 @@ import bcrypt from "bcryptjs";
 
 import { approveJobPost } from "../src/services/admin.service";
 import { approveListing } from "../src/services/admin-store.service";
-import { createJob, getJobById, getJobsWithFilters } from "../src/services/job.service";
+import {
+  completeJob,
+  createJob,
+  getJobById,
+  getJobsWithFilters,
+} from "../src/services/job.service";
 import { createListing } from "../src/services/listing.service";
 import { acceptOffer, createOffer, getJobOffers } from "../src/services/offer.service";
 import {
@@ -13,7 +18,11 @@ import {
 } from "../src/services/order.service";
 import { getProviderVerificationSummary } from "../src/services/provider-verification.service";
 import { createReview } from "../src/services/review.service";
-import { getNavigationSummaryFresh, getUserNotifications } from "../src/services/navigation.service";
+import {
+  getNavigationSummaryFresh,
+  getUserNotifications,
+} from "../src/services/navigation.service";
+import { getAvailablePaymentMethods } from "../src/lib/payment-details";
 import { prisma } from "../src/lib/prisma";
 import {
   approveStorePlanPaymentRequest,
@@ -184,6 +193,25 @@ async function main() {
     !publicJobsAfterAccept.items.some((item) => item.id === job.id),
   );
 
+  let earlyReviewBlocked = false;
+  try {
+    await createReview({ receiverId: provider.id, jobPostId: job.id, rating: 5 }, client.id);
+  } catch {
+    earlyReviewBlocked = true;
+  }
+  record("منع التقييم قبل تأكيد الإنجاز", earlyReviewBlocked);
+
+  await completeJob(job.id, client.id);
+  const completedJob = await prisma.jobPost.findUnique({
+    where: { id: job.id },
+    select: { status: true, completedAt: true },
+  });
+  record(
+    "تأكيد صاحب الطلب إنجاز العمل",
+    completedJob?.status === "COMPLETED" && completedJob.completedAt !== null,
+    completedJob?.status,
+  );
+
   const review = await createReview(
     {
       receiverId: provider.id,
@@ -291,10 +319,15 @@ async function main() {
     buyerOrders.some((item) => item.id === storeOrder.id && item.status === "COMPLETED"),
   );
 
+  const [payment] = getAvailablePaymentMethods();
+  if (!payment) {
+    throw new Error("اضبط طريقة دفع واحدة على الأقل، مثل PAYMENT_PAYPAL_EMAIL، قبل هذا الاختبار");
+  }
+
   const planPayment = await createStorePlanPaymentRequest(provider.id, {
     targetPlan: "MAJDAL",
-    method: "PAYPAL",
-    proofUrl: "https://pub-test.r2.dev/payment-proofs/e2e-proof.png",
+    method: payment.method,
+    proofKey: `payment-proofs/${provider.id}/00000000-0000-4000-8000-000000000000.png`,
     payerName: "مقدم خدمة اختبار E2E",
     reference: `E2E-${runId}`,
     note: "طلب دفع ضمن اختبار E2E.",
@@ -308,9 +341,12 @@ async function main() {
   await approveStorePlanPaymentRequest(planPayment.id, "تمت الموافقة ضمن اختبار E2E");
   const providerPlan = await prisma.user.findUnique({
     where: { id: provider.id },
-    select: { storePlan: true },
+    select: { storePlan: true, storePlanExpiresAt: true },
   });
-  record("تفعيل باقة المتجر بعد موافقة الأدمن", providerPlan?.storePlan === "MAJDAL");
+  record(
+    "تفعيل باقة المتجر بعد موافقة الأدمن",
+    providerPlan?.storePlan === "MAJDAL" && providerPlan.storePlanExpiresAt !== null,
+  );
 
   const providerNotifications = await getUserNotifications(provider.id, "all");
   record(

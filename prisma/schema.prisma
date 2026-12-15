@@ -136,6 +136,10 @@ model User {
   storePlan    StorePlan   @default(GAZA)
   isVerified   Boolean     @default(false)
   isBanned     Boolean     @default(false)
+  /// When a paid plan stops applying. Null means no end date (free plan or granted by an admin).
+  storePlanExpiresAt DateTime?
+  /// Bumped on ban, role or password change. Sessions issued with an older value stop working.
+  sessionVersion Int       @default(0)
   deletedAt    DateTime?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
@@ -224,6 +228,7 @@ model JobPost {
   workMode    WorkMode
   status      JobStatus @default(PENDING_REVIEW)
   expiresAt   DateTime?
+  completedAt DateTime?
   deletedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -301,7 +306,7 @@ model Listing {
   title          String
   description    String         @db.Text
   type           ListingType
-  price          Float
+  price          Decimal        @db.Decimal(10, 2)
   priceLabel     String?
   deliveryMethod DeliveryMethod
   deliveryTime   String?
@@ -338,11 +343,13 @@ model Listing {
 model Order {
   id            String      @id @default(cuid())
   quantity      Int         @default(1)
-  totalPrice    Float
+  totalPrice    Decimal     @db.Decimal(12, 2)
   note          String?
   status        OrderStatus @default(PENDING)
   contactMethod String?
   address       String?
+  disputeReason String?
+  disputedAt    DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   listingId     String
@@ -407,10 +414,11 @@ model ListingReport {
 model StorePlanPaymentRequest {
   id         String                 @id @default(cuid())
   targetPlan StorePlan
-  amountIls  Float
+  amountIls  Decimal                @db.Decimal(10, 2)
   method     StorePlanPaymentMethod
   payerName  String?
   reference  String?
+  /// Storage key under payment-proofs/{userId}/. Older rows hold a full public URL.
   proofUrl   String
   note       String?
   adminNote  String?
@@ -493,6 +501,7 @@ model PasswordResetToken {
   token     String    @unique
   userId    String
   expiresAt DateTime
+  attempts  Int       @default(0)
   usedAt    DateTime?
   createdAt DateTime  @default(now())
 
@@ -508,6 +517,7 @@ model EmailVerificationToken {
   email     String
   userId    String
   expiresAt DateTime
+  attempts  Int       @default(0)
   usedAt    DateTime?
   createdAt DateTime  @default(now())
 

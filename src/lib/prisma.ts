@@ -106,6 +106,9 @@ function wait(ms: number): Promise<void> {
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient();
 
+/** The client passed to an interactive `prisma.$transaction` callback. */
+export type PrismaTransaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }

@@ -2,6 +2,7 @@ import type { ListingStatus, ListingType, OrderStatus, Prisma, ReportStatus } fr
 
 import { prisma } from "@/lib/prisma";
 import { sanitizeSearchQuery } from "@/lib/sanitize";
+import { changeOrderStatus } from "@/services/order-status";
 
 const ADMIN_STORE_PAGE_SIZE = 20;
 
@@ -99,7 +100,7 @@ export async function getAdminStoreListings({
   ]);
 
   return {
-    listings,
+    listings: listings.map((listing) => ({ ...listing, price: listing.price.toNumber() })),
     total,
     page: currentPage,
     totalPages: Math.max(Math.ceil(total / ADMIN_STORE_PAGE_SIZE), 1),
@@ -107,7 +108,7 @@ export async function getAdminStoreListings({
 }
 
 export async function getAdminStoreListingById(listingId: string) {
-  return prisma.listing.findFirst({
+  const listing = await prisma.listing.findFirst({
     where: {
       id: listingId,
       deletedAt: null,
@@ -170,6 +171,8 @@ export async function getAdminStoreListingById(listingId: string) {
       },
     },
   });
+
+  return listing ? { ...listing, price: listing.price.toNumber() } : null;
 }
 
 export async function getAdminStoreOrders({
@@ -209,6 +212,7 @@ export async function getAdminStoreOrders({
         totalPrice: true,
         status: true,
         contactMethod: true,
+        disputeReason: true,
         createdAt: true,
         listing: {
           select: {
@@ -224,7 +228,7 @@ export async function getAdminStoreOrders({
   ]);
 
   return {
-    orders,
+    orders: orders.map((order) => ({ ...order, totalPrice: order.totalPrice.toNumber() })),
     total,
     page: currentPage,
     totalPages: Math.max(Math.ceil(total / ADMIN_STORE_PAGE_SIZE), 1),
@@ -237,6 +241,7 @@ export async function adminUpdateStoreOrderStatus(orderId: string, status: Order
       where: { id: orderId },
       select: {
         id: true,
+        status: true,
         buyerId: true,
         listing: {
           select: {
@@ -251,11 +256,11 @@ export async function adminUpdateStoreOrderStatus(orderId: string, status: Order
       throw new Error("طلب المتجر غير موجود");
     }
 
-    const updated = await tx.order.update({
-      where: { id: order.id },
-      data: { status },
-      select: { id: true, status: true },
-    });
+    if (order.status === status) {
+      return { id: order.id, status };
+    }
+
+    await changeOrderStatus(tx, { orderId: order.id, from: order.status, to: status });
 
     await tx.notification.createMany({
       data: [
@@ -274,7 +279,7 @@ export async function adminUpdateStoreOrderStatus(orderId: string, status: Order
       ],
     });
 
-    return updated;
+    return { id: order.id, status };
   });
 }
 
@@ -332,18 +337,37 @@ export async function setListingFeatured(listingId: string, isFeatured: boolean)
   });
 }
 
+/** Pauses or resumes a listing that was already approved. New listings go through review. */
 export async function setListingStatus(listingId: string, status: "ACTIVE" | "PAUSED") {
-  return prisma.listing.update({
-    where: { id: listingId },
+  const updated = await prisma.listing.updateMany({
+    where: {
+      id: listingId,
+      deletedAt: null,
+      ...(status === "PAUSED"
+        ? { status: "ACTIVE" }
+        : {
+            status: { in: ["PAUSED", "SOLD_OUT"] },
+            OR: [{ type: "SERVICE" }, { quantity: { gt: 0 } }],
+          }),
+    },
     data: { status },
-    select: { id: true },
   });
+
+  if (updated.count === 0) {
+    throw new Error("لا يمكن تغيير حالة هذا العنصر الآن");
+  }
+
+  return { id: listingId };
 }
 
 export async function approveListing(listingId: string) {
   return prisma.$transaction(async (tx) => {
-    const listing = await tx.listing.findUnique({
-      where: { id: listingId },
+    const listing = await tx.listing.findFirst({
+      where: {
+        id: listingId,
+        deletedAt: null,
+        status: { in: ["PENDING_REVIEW", "NEEDS_EDIT", "REJECTED"] },
+      },
       select: {
         id: true,
         title: true,
@@ -354,7 +378,7 @@ export async function approveListing(listingId: string) {
     });
 
     if (!listing) {
-      throw new Error("العنصر غير موجود");
+      throw new Error("العنصر غير موجود أو تمت مراجعته مسبقاً");
     }
 
     const nextStatus =
@@ -408,8 +432,8 @@ async function reviewListingWithSellerNotification({
   note?: string;
 }) {
   return prisma.$transaction(async (tx) => {
-    const listing = await tx.listing.findUnique({
-      where: { id: listingId },
+    const listing = await tx.listing.findFirst({
+      where: { id: listingId, deletedAt: null },
       select: {
         id: true,
         title: true,

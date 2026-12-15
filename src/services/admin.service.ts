@@ -6,10 +6,14 @@ import type {
   StorePlan,
 } from "@prisma/client";
 
-import { getStorePlanConfig } from "@/constants/store-plans";
 import bcrypt from "bcryptjs";
 
-import { prisma } from "@/lib/prisma";
+import {
+  getEffectiveStorePlan,
+  getStorePlanConfig,
+  STORE_PLAN_DURATION_DAYS,
+} from "@/constants/store-plans";
+import { prisma, type PrismaTransaction } from "@/lib/prisma";
 import type { CreateAdminInput } from "@/schemas/admin.schema";
 
 const ADMIN_PAGE_SIZE = 20;
@@ -222,6 +226,7 @@ export async function getAdminUsers({
         role: true,
         accountType: true,
         storePlan: true,
+        storePlanExpiresAt: true,
         isVerified: true,
         isBanned: true,
         createdAt: true,
@@ -239,7 +244,7 @@ export async function getAdminUsers({
   ]);
 
   return {
-    users,
+    users: users.map((user) => ({ ...user, storePlan: getEffectiveStorePlan(user) })),
     total,
     page: currentPage,
     totalPages: Math.max(Math.ceil(total / ADMIN_PAGE_SIZE), 1),
@@ -401,10 +406,15 @@ export async function getAdminReports({
   };
 }
 
-export async function setUserBanned(userId: string, isBanned: boolean) {
+export async function setUserBanned(userId: string, isBanned: boolean, adminId: string) {
+  if (isBanned && userId === adminId) {
+    throw new Error("لا يمكنك حظر حسابك");
+  }
+
   return prisma.user.update({
     where: { id: userId },
-    data: { isBanned },
+    // A ban also ends every open session. They stay closed after the ban is lifted.
+    data: { isBanned, ...(isBanned ? { sessionVersion: { increment: 1 } } : {}) },
     select: { id: true, isBanned: true },
   });
 }
@@ -426,10 +436,15 @@ export async function setProviderTrusted(userId: string, isTrusted: boolean) {
 }
 
 export async function setUserStorePlan(userId: string, storePlan: StorePlan) {
+  const isPaidPlan = getStorePlanConfig(storePlan).priceIls > 0;
+  const storePlanExpiresAt = isPaidPlan
+    ? new Date(Date.now() + STORE_PLAN_DURATION_DAYS * 24 * 60 * 60 * 1000)
+    : null;
+
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.update({
       where: { id: userId },
-      data: { storePlan },
+      data: { storePlan, storePlanExpiresAt },
       select: { id: true, name: true, storePlan: true },
     });
 
@@ -456,11 +471,7 @@ export async function adminSoftDeleteJob(jobId: string) {
 
 export async function approveJobPost(jobId: string) {
   return prisma.$transaction(async (tx) => {
-    const job = await tx.jobPost.update({
-      where: { id: jobId },
-      data: { status: "OPEN" },
-      select: { id: true, title: true, authorId: true },
-    });
+    const job = await moveJobInReview(tx, jobId, "OPEN");
 
     await tx.notification.create({
       data: {
@@ -477,11 +488,7 @@ export async function approveJobPost(jobId: string) {
 
 export async function requestJobEdit(jobId: string, note?: string) {
   return prisma.$transaction(async (tx) => {
-    const job = await tx.jobPost.update({
-      where: { id: jobId },
-      data: { status: "NEEDS_EDIT" },
-      select: { id: true, title: true, authorId: true },
-    });
+    const job = await moveJobInReview(tx, jobId, "NEEDS_EDIT");
 
     await tx.notification.create({
       data: {
@@ -495,6 +502,27 @@ export async function requestJobEdit(jobId: string, note?: string) {
     });
 
     return job;
+  });
+}
+
+/** Review decisions apply only to jobs in review, never to running or finished ones. */
+async function moveJobInReview(
+  tx: PrismaTransaction,
+  jobId: string,
+  status: "OPEN" | "NEEDS_EDIT",
+) {
+  const moved = await tx.jobPost.updateMany({
+    where: { id: jobId, deletedAt: null, status: { in: ["PENDING_REVIEW", "NEEDS_EDIT"] } },
+    data: { status },
+  });
+
+  if (moved.count === 0) {
+    throw new Error("هذا الطلب ليس قيد المراجعة");
+  }
+
+  return tx.jobPost.findUniqueOrThrow({
+    where: { id: jobId },
+    select: { id: true, title: true, authorId: true },
   });
 }
 

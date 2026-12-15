@@ -1,7 +1,7 @@
 import type { AccountType } from "@prisma/client";
 
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/services/session.service";
 
 export async function requireAuth() {
   const session = await auth();
@@ -16,7 +16,9 @@ export async function requireAuth() {
 export async function requireAdmin() {
   const session = await requireAuth();
 
-  if (session.user.role !== "ADMIN") {
+  const user = await getSessionUser(session.user.id);
+
+  if (session.user.role !== "ADMIN" || user?.role !== "ADMIN" || user.isBanned || user.deletedAt) {
     throw new Error("غير مصرح: هذا الإجراء للمديرين فقط");
   }
 
@@ -43,31 +45,15 @@ export async function requireProvider() {
   return session;
 }
 
-export async function requireOwnership(
-  resourceUserId: string,
-  message = "ليس لديك صلاحية لتعديل هذا المحتوى",
-) {
-  const session = await requireAuth();
-
-  if (session.user.id !== resourceUserId && session.user.role !== "ADMIN") {
-    throw new Error(message);
-  }
-
-  return session;
-}
-
+/**
+ * A banned account has no valid session, because `auth()` re-reads the user from the database.
+ * The explicit check stays as a second layer for the short time a database error keeps a session alive.
+ */
 export async function requireNotBanned() {
   const session = await requireAuth();
-  const user = await prisma.user.findUnique({
-    where: {
-      id: session.user.id,
-    },
-    select: {
-      isBanned: true,
-    },
-  });
+  const user = await getSessionUser(session.user.id);
 
-  if (user?.isBanned) {
+  if (!user || user.isBanned || user.deletedAt) {
     throw new Error("تم تعليق حسابك. تواصل مع الدعم.");
   }
 

@@ -29,13 +29,15 @@ type NavigationSummaryResponse = {
 };
 
 const SUMMARY_TTL_MS = 8_000;
-const SUMMARY_POLL_MS = 60_000;
+const UNREAD_POLL_MS = 30_000;
 const SUMMARY_REFRESH_EVENT = "arzaq:navigation-summary-refresh";
 
 let cachedSummary: NavigationSummaryResponse | null = null;
 let cachedAt = 0;
 let pendingSummary: Promise<NavigationSummaryResponse | null> | null = null;
-let lastNotifiedUnreadId: string | null = null;
+let pendingUnread: Promise<NavigationSummaryResponse | null> | null = null;
+// undefined until the first load, so notifications from before this visit do not pop up.
+let lastNotifiedUnreadId: string | null | undefined;
 
 export function useUnreadCount(enabled = true, accountType?: "CLIENT" | "PROVIDER") {
   const [summary, setSummary] = useState<NavigationSummaryResponse | null>(null);
@@ -47,8 +49,6 @@ export function useUnreadCount(enabled = true, accountType?: "CLIENT" | "PROVIDE
     }
 
     let isMounted = true;
-    let eventSource: EventSource | null = null;
-    let hasReceivedInitialRealtimeSummary = false;
 
     async function fetchSummary(force = false) {
       if (document.visibilityState === "hidden") {
@@ -83,28 +83,19 @@ export function useUnreadCount(enabled = true, accountType?: "CLIENT" | "PROVIDE
     }
 
     void fetchSummary();
-    if ("EventSource" in window) {
-      eventSource = new EventSource("/api/navigation/stream");
-      eventSource.addEventListener("summary", (event) => {
-        if (!isMounted) {
-          return;
-        }
 
-        const data = JSON.parse((event as MessageEvent).data) as NavigationSummaryResponse;
-        cachedSummary = data;
-        cachedAt = Date.now();
-        if (hasReceivedInitialRealtimeSummary) {
-          notifyForRealtimeUnread(data);
-        } else {
-          lastNotifiedUnreadId = data.latestUnreadNotification?.id ?? null;
-          hasReceivedInitialRealtimeSummary = true;
-        }
+    // Between full loads, a visible tab only asks whether something new arrived.
+    const intervalId = setInterval(async () => {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+
+      const data = await pollUnread();
+
+      if (isMounted && data) {
         setSummary(data);
-        setIsLoading(false);
-      });
-    }
-
-    const intervalId = setInterval(fetchSummary, SUMMARY_POLL_MS);
+      }
+    }, UNREAD_POLL_MS);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("focus", handleFocus);
     window.addEventListener(SUMMARY_REFRESH_EVENT, handleManualRefresh);
@@ -113,7 +104,6 @@ export function useUnreadCount(enabled = true, accountType?: "CLIENT" | "PROVIDE
       isMounted = false;
 
       clearInterval(intervalId);
-      eventSource?.close();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener(SUMMARY_REFRESH_EVENT, handleManualRefresh);
@@ -129,14 +119,19 @@ export function useUnreadCount(enabled = true, accountType?: "CLIENT" | "PROVIDE
   };
 }
 
-function notifyForRealtimeUnread(data: NavigationSummaryResponse) {
+function notifyAboutNewUnread(data: NavigationSummaryResponse) {
   const notification = data.latestUnreadNotification;
+  const isFirstLoad = lastNotifiedUnreadId === undefined;
 
-  if (!notification || notification.id === lastNotifiedUnreadId) {
+  if (notification?.id === lastNotifiedUnreadId) {
     return;
   }
 
-  lastNotifiedUnreadId = notification.id;
+  lastNotifiedUnreadId = notification?.id ?? null;
+
+  if (!notification || isFirstLoad) {
+    return;
+  }
 
   toast.info(notification.message, {
     action: notification.link
@@ -175,12 +170,43 @@ async function getNavigationSummary({ force = false }: { force?: boolean } = {})
         const data = (await response.json()) as NavigationSummaryResponse;
         cachedSummary = data;
         cachedAt = Date.now();
+        notifyAboutNewUnread(data);
         return data;
       })
+      .catch(() => null)
       .finally(() => {
         pendingSummary = null;
       });
   }
 
   return pendingSummary;
+}
+
+/** Several components use this hook. They share one request per interval. */
+function pollUnread() {
+  if (!cachedSummary) {
+    return getNavigationSummary();
+  }
+
+  pendingUnread ??= fetch("/api/navigation/unread", { cache: "no-store" })
+    .then(async (response) => {
+      if (!response.ok || !cachedSummary) {
+        return null;
+      }
+
+      const unread = (await response.json()) as Pick<
+        NavigationSummaryResponse,
+        "unreadCount" | "latestUnreadNotification"
+      >;
+      cachedSummary = { ...cachedSummary, ...unread };
+      notifyAboutNewUnread(cachedSummary);
+
+      return cachedSummary;
+    })
+    .catch(() => null)
+    .finally(() => {
+      pendingUnread = null;
+    });
+
+  return pendingUnread;
 }

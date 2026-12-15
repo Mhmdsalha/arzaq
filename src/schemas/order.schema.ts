@@ -25,6 +25,16 @@ export const cancelOrderSchema = z.object({
   orderId: z.string().trim().min(1, "الطلب غير صحيح"),
 });
 
+export const disputeOrderSchema = z.object({
+  orderId: z.string().trim().min(1, "الطلب غير صحيح"),
+  reason: z
+    .string()
+    .trim()
+    .min(10, "اشرح المشكلة بما لا يقل عن 10 أحرف")
+    .max(500, "السبب لا يتجاوز 500 حرف"),
+});
+
+export type DisputeOrderInput = z.infer<typeof disputeOrderSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;

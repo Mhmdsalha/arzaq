@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/actions/auth.actions";
 import { auth } from "@/lib/auth";
 import { requireNotBanned } from "@/lib/authGuards";
-import { extractR2Key } from "@/lib/r2Utils";
+import { extractR2Key, isOwnR2Url } from "@/lib/r2Utils";
 import { rateLimiters } from "@/lib/rateLimit";
 import { sanitizePhone, sanitizeText, sanitizeUrl } from "@/lib/sanitize";
 import { deleteFromR2 } from "@/lib/uploadImage";
@@ -38,14 +38,24 @@ export async function updateProfileAction(input: ProfileInput): Promise<ActionRe
     await requireNotBanned();
     const clean = sanitizeProfileInput(parsed.data);
     const currentProfile = await getProfileByUserId(session.user.id);
+    const oldAvatarUrl = sanitizeUrl(currentProfile?.profile.avatarUrl ?? "");
+    const isAvatarChanged = clean.avatarUrl !== oldAvatarUrl;
+
+    if (
+      isAvatarChanged &&
+      clean.avatarUrl &&
+      !isOwnR2Url(clean.avatarUrl, "avatars", session.user.id)
+    ) {
+      return { ok: false, message: "ارفع الصورة الشخصية من جهازك، الروابط الخارجية غير مدعومة" };
+    }
+
     await updateProfile(session.user.id, clean);
 
-    const oldAvatarUrl = currentProfile?.profile.avatarUrl;
-    if (oldAvatarUrl && clean.avatarUrl && oldAvatarUrl !== clean.avatarUrl) {
-      const oldKey = extractR2Key(oldAvatarUrl);
-      if (oldKey) {
-        void deleteFromR2(oldKey).catch(() => undefined);
-      }
+    // Deletes only a file that this user uploaded, whatever the stored address says.
+    if (isAvatarChanged && isOwnR2Url(oldAvatarUrl, "avatars", session.user.id)) {
+      void deleteFromR2(extractR2Key(oldAvatarUrl)!).catch((error: unknown) => {
+        console.error("Deleting the old avatar failed", error);
+      });
     }
   } catch (error) {
     return {

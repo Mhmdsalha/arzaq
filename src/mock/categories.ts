@@ -41,12 +41,4 @@ export const categories: Category[] = [
     description: "مهام أونلاين مرنة تناسب العمل من المنزل.",
     color: "bg-violet-50 text-violet-700",
   },
-  {
-    id: "creative",
-    name: "إبداع وإنتاج",
-    slug: "creative",
-    icon: "Palette",
-    description: "مونتاج، تصوير منتجات، كتابة محتوى، وهوية بصرية.",
-    color: "bg-rose-50 text-rose-700",
-  },
 ];

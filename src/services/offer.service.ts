@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 import { assertProvider } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
+import { isJobExpired } from "@/services/job-expiry";
 import type {
   JobOffersData,
   PaginatedOffers,
@@ -44,6 +45,7 @@ export async function createOffer(data: OfferInput & { jobPostId: string }, user
       title: true,
       status: true,
       authorId: true,
+      expiresAt: true,
     },
   });
 
@@ -53,6 +55,10 @@ export async function createOffer(data: OfferInput & { jobPostId: string }, user
 
   if (job.status !== "OPEN") {
     throw new Error("هذا الطلب مغلق");
+  }
+
+  if (isJobExpired(job.expiresAt)) {
+    throw new Error("انتهت مدة استقبال العروض على هذا الطلب");
   }
 
   if (job.authorId === userId) {
@@ -144,13 +150,11 @@ export async function acceptOffer(offerId: string, userId: string) {
       },
       select: {
         id: true,
-        status: true,
         providerId: true,
         jobPost: {
           select: {
             id: true,
             title: true,
-            status: true,
             authorId: true,
           },
         },
@@ -161,56 +165,29 @@ export async function acceptOffer(offerId: string, userId: string) {
       throw new Error("لا تملك صلاحية قبول هذا العرض");
     }
 
-    if (!["OPEN", "IN_PROGRESS"].includes(offer.jobPost.status)) {
+    // Moving the job first makes this safe against two accepts at once: only one finds it open.
+    const job = await tx.jobPost.updateMany({
+      where: { id: offer.jobPost.id, status: "OPEN", deletedAt: null },
+      data: { status: "IN_PROGRESS" },
+    });
+
+    if (job.count === 0) {
       throw new Error("لا يمكن قبول عرض على طلب مغلق");
     }
 
-    if (offer.status !== "PENDING") {
+    const accepted = await tx.offer.updateMany({
+      where: { id: offer.id, status: "PENDING" },
+      data: { status: "ACCEPTED" },
+    });
+
+    if (accepted.count === 0) {
       throw new Error("هذا العرض لم يعد بانتظار الرد");
     }
 
-    const rejectedOffers = await tx.offer.findMany({
-      where: {
-        jobPostId: offer.jobPost.id,
-        id: {
-          not: offer.id,
-        },
-        status: "PENDING",
-      },
-      select: {
-        providerId: true,
-      },
-    });
-
-    await tx.offer.update({
-      where: {
-        id: offer.id,
-      },
-      data: {
-        status: "ACCEPTED",
-      },
-    });
-
-    await tx.offer.updateMany({
-      where: {
-        jobPostId: offer.jobPost.id,
-        id: {
-          not: offer.id,
-        },
-        status: "PENDING",
-      },
-      data: {
-        status: "REJECTED",
-      },
-    });
-
-    await tx.jobPost.update({
-      where: {
-        id: offer.jobPost.id,
-      },
-      data: {
-        status: "IN_PROGRESS",
-      },
+    const rejectedOffers = await tx.offer.updateManyAndReturn({
+      where: { jobPostId: offer.jobPost.id, status: "PENDING" },
+      data: { status: "REJECTED" },
+      select: { providerId: true },
     });
 
     await tx.notification.create({
@@ -261,24 +238,25 @@ export async function rejectOffer(offerId: string, userId: string) {
     throw new Error("هذا العرض لم يعد بانتظار الرد");
   }
 
-  await prisma.$transaction([
-    prisma.offer.update({
-      where: {
-        id: offerId,
-      },
-      data: {
-        status: "REJECTED",
-      },
-    }),
-    prisma.notification.create({
+  await prisma.$transaction(async (tx) => {
+    const rejected = await tx.offer.updateMany({
+      where: { id: offerId, status: "PENDING" },
+      data: { status: "REJECTED" },
+    });
+
+    if (rejected.count === 0) {
+      throw new Error("هذا العرض لم يعد بانتظار الرد");
+    }
+
+    await tx.notification.create({
       data: {
         userId: offer.providerId,
         type: "OFFER_REJECTED",
         message: `تم رفض عرضك على: ${offer.jobPost.title}`,
         link: "/dashboard/offers",
       },
-    }),
-  ]);
+    });
+  });
 }
 
 export async function getUserOffers(

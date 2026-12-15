@@ -136,7 +136,7 @@ export default async function AdminStorePaymentsPage({
               </div>
 
               <div className="grid gap-2 sm:min-w-72">
-                <PaymentProofPreview proofUrl={request.proofUrl} />
+                <PaymentProofPreview requestId={request.id} />
 
                 {request.status === "PENDING" ? (
                   <div className="grid gap-2">

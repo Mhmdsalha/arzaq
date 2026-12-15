@@ -96,6 +96,7 @@ export async function uploadListingImage(file: File) {
   return data.publicUrl;
 }
 
+/** Returns the storage key. Payment proofs are private, so there is no public URL. */
 export async function uploadPaymentProofImage(file: File) {
   await validateListingFile(file);
   const compressedFile = await compressBrowserImage(file, "listing", {
@@ -122,15 +123,15 @@ export async function uploadPaymentProofImage(file: File) {
   });
 
   const data = (await response.json()) as Partial<{
-    publicUrl: string;
+    key: string;
     error: string;
   }>;
 
-  if (!response.ok || !data.publicUrl) {
+  if (!response.ok || !data.key) {
     throw new Error(data.error ?? "تعذر رفع إشعار الدفع، حاول مرة أخرى");
   }
 
-  return data.publicUrl;
+  return data.key;
 }
 
 async function getCsrfToken() {

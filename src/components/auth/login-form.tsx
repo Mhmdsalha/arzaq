@@ -4,8 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
-import { signIn } from "next-auth/react";
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -25,7 +24,6 @@ export function LoginForm({
   verifiedSuccess?: boolean;
   callbackUrl?: string;
 }) {
-  const submittingRef = useRef(false);
   const [isPending, startTransition] = useTransition();
   const {
     register,
@@ -50,28 +48,14 @@ export function LoginForm({
   }, [resetSuccess, verifiedSuccess]);
 
   function onSubmit(values: LoginInput) {
-    if (submittingRef.current) {
+    if (isPending) {
       return;
     }
 
-    submittingRef.current = true;
     startTransition(async () => {
       const result = await loginAction(values, callbackUrl);
 
       if (!result.ok) {
-        submittingRef.current = false;
-        toast.error(result.message);
-        return;
-      }
-
-      const signInResult = await signIn("credentials", {
-        identifier: values.identifier,
-        password: values.password,
-        redirect: false,
-      });
-
-      if (signInResult?.error) {
-        submittingRef.current = false;
         toast.error(result.message);
         return;
       }

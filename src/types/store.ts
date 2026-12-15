@@ -83,6 +83,7 @@ export type SellerStoreStats = {
   completedOrders: number;
   totalViews: number;
   storePlan: StorePlan;
+  storePlanExpiresAt: Date | null;
   planLimit: number;
   remainingListings: number;
 };

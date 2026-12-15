@@ -2,24 +2,11 @@ import type { NextConfig } from "next";
 
 const isProduction = process.env.NODE_ENV === "production";
 
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.r2.dev https://*.r2.cloudflarestorage.com https://images.unsplash.com https://*.supabase.co",
-  "worker-src 'self' blob:",
-  [
-    "connect-src 'self' https://*.upstash.io https://*.sentry.io https://*.r2.dev https://*.r2.cloudflarestorage.com",
-    isProduction ? "" : "ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
-  ]
-    .filter(Boolean)
-    .join(" "),
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join("; ");
+const storageHosts = [process.env.CLOUDFLARE_R2_PUBLIC_URL, process.env.NEXT_PUBLIC_R2_PUBLIC_URL]
+  .filter((url): url is string => Boolean(url && URL.canParse(url)))
+  .map((url) => new URL(url).hostname);
 
+// The Content-Security-Policy header is set per request in src/proxy.ts, because it carries a nonce.
 const securityHeaders = [
   {
     key: "X-Frame-Options",
@@ -28,10 +15,6 @@ const securityHeaders = [
   {
     key: "X-Content-Type-Options",
     value: "nosniff",
-  },
-  {
-    key: "X-XSS-Protection",
-    value: "1; mode=block",
   },
   {
     key: "Referrer-Policy",
@@ -58,36 +41,19 @@ const securityHeaders = [
         },
       ]
     : []),
-  {
-    key: "Content-Security-Policy",
-    value: contentSecurityPolicy,
-  },
 ];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   allowedDevOrigins: ["127.0.0.1", "localhost", "192.168.1.11"],
   experimental: {
     optimizePackageImports: ["lucide-react", "date-fns"],
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "**.supabase.co",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-      },
-      {
-        protocol: "https",
-        hostname: "**.r2.dev",
-      },
-      {
-        protocol: "https",
-        hostname: "**.r2.cloudflarestorage.com",
-      },
-    ],
+    remotePatterns: [...new Set([...storageHosts, "images.unsplash.com"])].map((hostname) => ({
+      protocol: "https" as const,
+      hostname,
+    })),
   },
   async headers() {
     return [

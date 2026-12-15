@@ -1,6 +1,8 @@
 import type { NextAuthConfig } from "next-auth";
 
 import { env } from "@/lib/env";
+import { applySessionUser, withoutPrivileges } from "@/lib/session-token";
+import { getSessionUser } from "@/services/session.service";
 
 export const authConfig = {
   secret: env.NEXTAUTH_SECRET,
@@ -14,42 +16,31 @@ export const authConfig = {
     error: "/auth/login",
   },
   callbacks: {
-    jwt({ token, user, trigger, session }) {
+    /**
+     * The database is the only source for role, account type and verification.
+     * A session update from the browser can trigger a refresh, but its payload is never read.
+     */
+    async jwt({ token, user }) {
       if (user) {
         token.role = user.role;
         token.accountType = user.accountType;
         token.isVerified = user.isVerified;
+        token.sessionVersion = user.sessionVersion;
+
+        return token;
       }
 
-      if (trigger === "update" && session) {
-        const updatedSession = session as {
-          accountType?: "CLIENT" | "PROVIDER";
-          role?: "USER" | "ADMIN";
-          isVerified?: boolean;
-          user?: {
-            accountType?: "CLIENT" | "PROVIDER";
-            role?: "USER" | "ADMIN";
-            isVerified?: boolean;
-          };
-        };
-
-        if (updatedSession.user?.accountType ?? updatedSession.accountType) {
-          token.accountType = updatedSession.user?.accountType ?? updatedSession.accountType;
-        }
-
-        if (updatedSession.user?.role ?? updatedSession.role) {
-          token.role = updatedSession.user?.role ?? updatedSession.role;
-        }
-
-        if (
-          typeof updatedSession.user?.isVerified === "boolean" ||
-          typeof updatedSession.isVerified === "boolean"
-        ) {
-          token.isVerified = updatedSession.user?.isVerified ?? updatedSession.isVerified;
-        }
+      if (!token.sub) {
+        return null;
       }
 
-      return token;
+      try {
+        return applySessionUser(token, await getSessionUser(token.sub));
+      } catch (error) {
+        console.error("Failed to refresh the session from the database", error);
+
+        return withoutPrivileges(token);
+      }
     },
     session({ session, token }) {
       if (session.user) {

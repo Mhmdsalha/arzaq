@@ -93,5 +93,7 @@ function JobsContentSkeleton() {
 }
 
 function getSingleParam(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
+  const single = Array.isArray(value) ? value[0] : value;
+
+  return single && single !== "all" ? single : undefined;
 }

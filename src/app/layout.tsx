@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Cairo, Tajawal } from "next/font/google";
+import { headers } from "next/headers";
 
+import { JsonLd } from "@/components/shared/json-ld";
 import { RouteProgressBar } from "@/components/shared/RouteProgressBar";
 import { auth } from "@/lib/auth";
 import { absoluteUrl, createPageMetadata, siteConfig } from "@/lib/seo";
@@ -76,7 +78,8 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await auth();
+  const [session, headersList] = await Promise.all([auth(), headers()]);
+  const nonce = headersList.get("x-nonce") ?? undefined;
 
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
@@ -84,13 +87,9 @@ export default async function RootLayout({
         className={`${cairo.variable} ${tajawal.variable} min-h-[100svh] overflow-x-hidden bg-background font-sans antialiased`}
       >
         <AuthSessionProvider session={session}>
-          <script
-            type="application/ld+json"
-            suppressHydrationWarning
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
-          />
+          <JsonLd data={websiteJsonLd} />
           <RouteProgressBar />
-          <AppProviders>{children}</AppProviders>
+          <AppProviders nonce={nonce}>{children}</AppProviders>
         </AuthSessionProvider>
       </body>
     </html>

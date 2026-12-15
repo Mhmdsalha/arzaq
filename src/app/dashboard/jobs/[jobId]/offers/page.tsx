@@ -51,7 +51,12 @@ export default async function DashboardJobOffersPage({
         </div>
       </div>
 
-      <OffersList variant="received" offers={data.offers} jobId={data.job.id} />
+      <OffersList
+        variant="received"
+        offers={data.offers}
+        jobId={data.job.id}
+        isJobCompleted={data.job.status === "COMPLETED"}
+      />
     </div>
   );
 }

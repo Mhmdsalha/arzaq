@@ -6,19 +6,23 @@ import type {
 } from "@prisma/client";
 
 import { getAdminHref } from "@/lib/admin-path";
-import { prisma } from "@/lib/prisma";
+import { prisma, type PrismaTransaction } from "@/lib/prisma";
 import {
+  canPurchaseStorePlan,
+  getEffectiveStorePlan,
+  getNextStorePlanExpiry,
   getStorePlanConfig,
-  getStorePlanLimit,
   hasHigherStorePlan,
   storePlanOrder,
 } from "@/constants/store-plans";
-import { paymentMethodOrder, paymentMethods } from "@/constants/payment-methods";
+import { getAvailablePaymentMethods } from "@/lib/payment-details";
+import { extractR2Key, isOwnKey } from "@/lib/r2Utils";
 
 export type StorePlanPaymentInput = {
   targetPlan: StorePlan;
   method: StorePlanPaymentMethod;
-  proofUrl: string;
+  /** Storage key returned by the payment proof upload. */
+  proofKey: string;
   payerName?: string;
   reference?: string;
   note?: string;
@@ -36,14 +40,13 @@ const PAYMENT_PAGE_SIZE = 20;
 export async function getStorePlanCheckout(userId: string, targetPlan: StorePlan) {
   const user = await getActiveUserWithPlan(userId);
 
-  if (!hasHigherStorePlan(user.storePlan, targetPlan)) {
+  if (!canPurchaseStorePlan(user, targetPlan)) {
     throw new Error("أنت تستخدم هذه الباقة أو باقة أعلى بالفعل");
   }
 
   const pendingRequest = await prisma.storePlanPaymentRequest.findFirst({
     where: {
       userId,
-      targetPlan,
       status: "PENDING",
     },
     orderBy: {
@@ -51,20 +54,12 @@ export async function getStorePlanCheckout(userId: string, targetPlan: StorePlan
     },
     select: {
       id: true,
-      amountIls: true,
-      method: true,
-      proofUrl: true,
-      createdAt: true,
     },
   });
 
   return {
-    currentPlan: user.storePlan,
-    targetPlan,
     targetPlanConfig: getStorePlanConfig(targetPlan),
-    currentPlanConfig: getStorePlanConfig(user.storePlan),
-    paymentMethods,
-    paymentMethodOrder,
+    paymentMethods: getAvailablePaymentMethods(),
     pendingRequest,
   };
 }
@@ -72,19 +67,19 @@ export async function getStorePlanCheckout(userId: string, targetPlan: StorePlan
 export async function createStorePlanPaymentRequest(userId: string, input: StorePlanPaymentInput) {
   const user = await getActiveUserWithPlan(userId);
 
-  if (!hasHigherStorePlan(user.storePlan, input.targetPlan)) {
+  if (!canPurchaseStorePlan(user, input.targetPlan)) {
     throw new Error("أنت تستخدم هذه الباقة أو باقة أعلى بالفعل");
   }
 
-  if (!paymentMethodOrder.includes(input.method)) {
-    throw new Error("طريقة الدفع غير صحيحة");
+  if (!getAvailablePaymentMethods().some(({ method }) => method === input.method)) {
+    throw new Error("طريقة الدفع غير متاحة حالياً");
+  }
+
+  if (!isOwnKey(input.proofKey, "payment-proofs", userId)) {
+    throw new Error("إشعار الدفع غير صحيح، ارفع الصورة من جديد");
   }
 
   const targetPlan = getStorePlanConfig(input.targetPlan);
-
-  if (targetPlan.priceIls <= 0) {
-    throw new Error("هذه الباقة مجانية ولا تحتاج إلى دفع");
-  }
 
   const existingPending = await prisma.storePlanPaymentRequest.findFirst({
     where: {
@@ -106,7 +101,7 @@ export async function createStorePlanPaymentRequest(userId: string, input: Store
       targetPlan: input.targetPlan,
       amountIls: targetPlan.priceIls,
       method: input.method,
-      proofUrl: input.proofUrl,
+      proofUrl: input.proofKey,
       payerName: input.payerName?.trim() || null,
       reference: input.reference?.trim() || null,
       note: input.note?.trim() || null,
@@ -128,7 +123,27 @@ export async function createStorePlanPaymentRequest(userId: string, input: Store
     },
   });
 
-  return paymentRequest;
+  return { ...paymentRequest, amountIls: paymentRequest.amountIls.toNumber() };
+}
+
+/** The storage key of a payment proof, only for its owner or an admin. */
+export async function getPaymentProofKey(
+  requestId: string,
+  viewer: { userId: string; isAdmin: boolean },
+): Promise<string | null> {
+  const request = await prisma.storePlanPaymentRequest.findFirst({
+    where: { id: requestId, ...(viewer.isAdmin ? {} : { userId: viewer.userId }) },
+    select: { proofUrl: true, userId: true },
+  });
+
+  if (!request) {
+    return null;
+  }
+
+  // Older requests stored the full public URL.
+  const key = extractR2Key(request.proofUrl) ?? request.proofUrl;
+
+  return isOwnKey(key, "payment-proofs", request.userId) ? key : null;
 }
 
 export async function getAdminStorePlanPaymentRequests(filters: StorePlanPaymentFilters = {}) {
@@ -164,7 +179,6 @@ export async function getAdminStorePlanPaymentRequests(filters: StorePlanPayment
         method: true,
         payerName: true,
         reference: true,
-        proofUrl: true,
         note: true,
         adminNote: true,
         status: true,
@@ -177,6 +191,7 @@ export async function getAdminStorePlanPaymentRequests(filters: StorePlanPayment
             email: true,
             phone: true,
             storePlan: true,
+            storePlanExpiresAt: true,
           },
         },
       },
@@ -185,7 +200,14 @@ export async function getAdminStorePlanPaymentRequests(filters: StorePlanPayment
   ]);
 
   return {
-    requests,
+    requests: requests.map(({ user: { storePlanExpiresAt, ...user }, ...request }) => ({
+      ...request,
+      amountIls: request.amountIls.toNumber(),
+      user: {
+        ...user,
+        storePlan: getEffectiveStorePlan({ storePlan: user.storePlan, storePlanExpiresAt }),
+      },
+    })),
     total,
     page: currentPage,
     totalPages: Math.max(Math.ceil(total / PAYMENT_PAGE_SIZE), 1),
@@ -194,113 +216,75 @@ export async function getAdminStorePlanPaymentRequests(filters: StorePlanPayment
 
 export async function approveStorePlanPaymentRequest(requestId: string, adminNote?: string) {
   return prisma.$transaction(async (tx) => {
-    const request = await tx.storePlanPaymentRequest.findFirst({
-      where: {
-        id: requestId,
-        status: "PENDING",
-      },
-      select: {
-        id: true,
-        userId: true,
-        targetPlan: true,
-        user: {
-          select: {
-            storePlan: true,
-          },
-        },
-      },
+    const request = await closePaymentRequest(tx, requestId, "APPROVED", adminNote);
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: request.userId },
+      select: { storePlan: true, storePlanExpiresAt: true },
     });
 
-    if (!request) {
-      throw new Error("طلب الدفع غير موجود أو تمت مراجعته مسبقاً");
-    }
-
-    if (getStorePlanLimit(request.user.storePlan) < getStorePlanLimit(request.targetPlan)) {
+    // Never replaces a higher plan that an admin granted in the meantime.
+    if (!hasHigherStorePlan(request.targetPlan, getEffectiveStorePlan(user))) {
       await tx.user.update({
-        where: {
-          id: request.userId,
-        },
+        where: { id: request.userId },
         data: {
           storePlan: request.targetPlan,
+          storePlanExpiresAt: getNextStorePlanExpiry(user, request.targetPlan),
         },
       });
     }
 
-    const updatedRequest = await tx.storePlanPaymentRequest.update({
-      where: {
-        id: request.id,
-      },
-      data: {
-        status: "APPROVED",
-        adminNote: adminNote?.trim() || null,
-        reviewedAt: new Date(),
-      },
-      select: {
-        id: true,
-        userId: true,
-        targetPlan: true,
-      },
-    });
-
     await tx.notification.create({
       data: {
-        userId: updatedRequest.userId,
+        userId: request.userId,
         type: "SYSTEM",
-        message: `تم قبول الدفع وتفعيل باقة ${getStorePlanConfig(updatedRequest.targetPlan).label}`,
+        message: `تم قبول الدفع وتفعيل باقة ${getStorePlanConfig(request.targetPlan).label}`,
         link: "/dashboard/store",
       },
     });
 
-    return updatedRequest;
+    return request;
   });
 }
 
 export async function rejectStorePlanPaymentRequest(requestId: string, adminNote?: string) {
   return prisma.$transaction(async (tx) => {
-    const request = await tx.storePlanPaymentRequest.findFirst({
-      where: {
-        id: requestId,
-        status: "PENDING",
-      },
-      select: {
-        id: true,
-        userId: true,
-        targetPlan: true,
-      },
-    });
-
-    if (!request) {
-      throw new Error("طلب الدفع غير موجود أو تمت مراجعته مسبقاً");
-    }
-
-    const updatedRequest = await tx.storePlanPaymentRequest.update({
-      where: {
-        id: request.id,
-      },
-      data: {
-        status: "REJECTED",
-        adminNote: adminNote?.trim() || null,
-        reviewedAt: new Date(),
-      },
-      select: {
-        id: true,
-        userId: true,
-        targetPlan: true,
-      },
-    });
+    const request = await closePaymentRequest(tx, requestId, "REJECTED", adminNote);
+    const planLabel = getStorePlanConfig(request.targetPlan).label;
 
     await tx.notification.create({
       data: {
-        userId: updatedRequest.userId,
+        userId: request.userId,
         type: "SYSTEM",
         message: adminNote?.trim()
-          ? `لم يتم قبول إشعار الدفع لباقتك ${getStorePlanConfig(updatedRequest.targetPlan).label}: ${adminNote.trim()}`
-          : `لم يتم قبول إشعار الدفع لباقتك ${getStorePlanConfig(updatedRequest.targetPlan).label}. يرجى المحاولة مرة أخرى.`,
+          ? `لم يتم قبول إشعار الدفع لباقتك ${planLabel}: ${adminNote.trim()}`
+          : `لم يتم قبول إشعار الدفع لباقتك ${planLabel}. يرجى المحاولة مرة أخرى.`,
         link: "/dashboard/store",
       },
     });
 
-    return updatedRequest;
+    return request;
+  });
+}
+
+/** Moves a pending request to its final status. Only one reviewer can succeed. */
+async function closePaymentRequest(
+  tx: PrismaTransaction,
+  requestId: string,
+  status: "APPROVED" | "REJECTED",
+  adminNote?: string,
+) {
+  const closed = await tx.storePlanPaymentRequest.updateMany({
+    where: { id: requestId, status: "PENDING" },
+    data: { status, adminNote: adminNote?.trim() || null, reviewedAt: new Date() },
+  });
+
+  if (closed.count === 0) {
+    throw new Error("طلب الدفع غير موجود أو تمت مراجعته مسبقاً");
+  }
+
+  return tx.storePlanPaymentRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: { id: true, userId: true, targetPlan: true },
   });
 }
 
@@ -316,6 +300,7 @@ function getActiveUserWithPlan(userId: string) {
         id: true,
         name: true,
         storePlan: true,
+        storePlanExpiresAt: true,
       },
     })
     .then((user) => {

@@ -7,9 +7,9 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
+  canPurchaseStorePlan,
   formatStorePlanPrice,
   getStorePlanConfig,
-  getStorePlanLimit,
   storePlanOrder,
   storePlans,
 } from "@/constants/store-plans";
@@ -50,6 +50,11 @@ export function StorePlanCard({ stats, className }: StorePlanCardProps) {
             <p className="mt-1 text-sm leading-6 text-slate-600">
               استخدمت {stats.billableListings} من {stats.planLimit} عنصر متاح في باقتك الحالية.
             </p>
+            {stats.storePlanExpiresAt ? (
+              <p className="mt-1 text-sm font-semibold text-slate-700">
+                تنتهي الباقة في {formatDate(stats.storePlanExpiresAt)}
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-2 sm:min-w-56">
@@ -75,7 +80,11 @@ export function StorePlanCard({ stats, className }: StorePlanCardProps) {
       </section>
 
       {isOpen ? (
-        <StorePlanDialog currentPlan={stats.storePlan} onClose={() => setIsOpen(false)} />
+        <StorePlanDialog
+          currentPlan={stats.storePlan}
+          currentPlanExpiresAt={stats.storePlanExpiresAt}
+          onClose={() => setIsOpen(false)}
+        />
       ) : null}
     </>
   );
@@ -83,9 +92,11 @@ export function StorePlanCard({ stats, className }: StorePlanCardProps) {
 
 function StorePlanDialog({
   currentPlan,
+  currentPlanExpiresAt,
   onClose,
 }: {
   currentPlan: StorePlan;
+  currentPlanExpiresAt: Date | null;
   onClose: () => void;
 }) {
   return (
@@ -120,7 +131,10 @@ function StorePlanDialog({
           {storePlanOrder.map((plan) => {
             const config = storePlans[plan];
             const isCurrent = plan === currentPlan;
-            const canRequest = getStorePlanLimit(plan) > getStorePlanLimit(currentPlan);
+            const canRequest = canPurchaseStorePlan(
+              { storePlan: currentPlan, storePlanExpiresAt: currentPlanExpiresAt },
+              plan,
+            );
 
             return (
               <article
@@ -161,7 +175,9 @@ function StorePlanDialog({
 
                 {canRequest ? (
                   <Button asChild className="mt-6 h-11 w-full">
-                    <Link href={`/dashboard/store/billing?plan=${plan}`}>فتح صفحة الدفع</Link>
+                    <Link href={`/dashboard/store/billing?plan=${plan}`}>
+                      {isCurrent ? "تجديد الباقة" : "فتح صفحة الدفع"}
+                    </Link>
                   </Button>
                 ) : (
                   <Button type="button" className="mt-6 h-11 w-full" variant="secondary" disabled>
@@ -175,6 +191,10 @@ function StorePlanDialog({
       </div>
     </div>
   );
+}
+
+function formatDate(date: Date) {
+  return new Intl.DateTimeFormat("ar", { dateStyle: "long" }).format(date);
 }
 
 function Feature({ children }: { children: React.ReactNode }) {

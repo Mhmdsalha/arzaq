@@ -1,7 +1,10 @@
 import type { Prisma, Region, WorkMode } from "@prisma/client";
 import { cache } from "react";
 
+import { skillsByCategory } from "@/constants/skill-categories";
+import { getEffectiveStorePlan } from "@/constants/store-plans";
 import { isDatabaseConnectionError, isDatabaseTemporarilyUnavailable, prisma } from "@/lib/prisma";
+import { sanitizeSearchQuery } from "@/lib/sanitize";
 import type { ProviderProfile } from "@/types/marketplace";
 import type { ProfileEditorData } from "@/types/profile";
 
@@ -36,6 +39,7 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
         phone: true,
         accountType: true,
         storePlan: true,
+        storePlanExpiresAt: true,
         profile: {
           select: {
             title: true,
@@ -104,7 +108,7 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
       email: user.email,
       phone: user.phone,
       accountType: user.accountType,
-      storePlan: user.storePlan,
+      storePlan: getEffectiveStorePlan(user),
       title: profile.title ?? "",
       bio: profile.bio ?? "",
       region: profile.region,
@@ -234,34 +238,98 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
   ]);
 }
 
-export const getPublicProviders = cache(async (): Promise<ProviderProfile[]> => {
+const PROVIDERS_PAGE_SIZE = 10;
+
+export type ProviderFilters = {
+  q?: string;
+  region?: Region;
+  category?: string;
+  trustedOnly?: boolean;
+  page?: number;
+};
+
+export type PaginatedProviders = {
+  items: ProviderProfile[];
+  total: number;
+  page: number;
+  totalPages: number;
+};
+
+export async function getPublicProviders(filters: ProviderFilters): Promise<PaginatedProviders> {
+  const page = Math.max(filters.page ?? 1, 1);
+  const empty = { items: [], total: 0, page: 1, totalPages: 1 };
+
   if (isDatabaseTemporarilyUnavailable()) {
-    return [];
+    return empty;
   }
 
-  try {
-    const providers = await prisma.user.findMany({
-      where: {
-        accountType: "PROVIDER",
-        isVerified: true,
-        deletedAt: null,
-        isBanned: false,
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-      select: publicProviderSelect(),
-    });
+  const where = buildProvidersWhere(filters);
 
-    return providers.map(mapPublicProvider);
+  try {
+    const [providers, total] = await prisma.$transaction([
+      prisma.user.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * PROVIDERS_PAGE_SIZE,
+        take: PROVIDERS_PAGE_SIZE,
+        select: publicProviderCardSelect(),
+      }),
+      prisma.user.count({ where }),
+    ]);
+
+    return {
+      items: providers.map(mapPublicProviderCard),
+      total,
+      page,
+      totalPages: Math.max(Math.ceil(total / PROVIDERS_PAGE_SIZE), 1),
+    };
   } catch (error) {
     if (isDatabaseConnectionError(error)) {
-      return [];
+      return empty;
     }
 
     throw error;
   }
-});
+}
+
+function buildProvidersWhere(filters: ProviderFilters): Prisma.UserWhereInput {
+  const query = filters.q ? sanitizeSearchQuery(filters.q) : "";
+  const contains = { contains: query, mode: "insensitive" as const };
+
+  return {
+    accountType: "PROVIDER",
+    isVerified: true,
+    deletedAt: null,
+    isBanned: false,
+    AND: [
+      ...(filters.region ? [{ profile: { region: filters.region } }] : []),
+      ...(filters.trustedOnly ? [{ profile: { isTrusted: true } }] : []),
+      ...(filters.category ? [buildCategoryWhere(filters.category)] : []),
+      ...(query
+        ? [
+            {
+              OR: [
+                { name: contains },
+                { profile: { title: contains } },
+                { profile: { bio: contains } },
+                { profile: { skills: { some: { skill: { name: contains } } } } },
+              ],
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+function buildCategoryWhere(category: string): Prisma.UserWhereInput {
+  if (category === "remote") {
+    return { profile: { workMode: { in: ["ONLINE", "BOTH"] } } };
+  }
+
+  const skillNames = Object.hasOwn(skillsByCategory, category) ? skillsByCategory[category] : [];
+
+  return { profile: { skills: { some: { skill: { name: { in: [...skillNames] } } } } } };
+}
 
 export const getFeaturedProvidersForHome = cache(
   async (): Promise<{
@@ -330,6 +398,7 @@ function publicProviderSelect() {
     id: true,
     name: true,
     storePlan: true,
+    storePlanExpiresAt: true,
     createdAt: true,
     profile: {
       select: {
@@ -359,19 +428,15 @@ function publicProviderSelect() {
             skill: {
               select: {
                 name: true,
-                slug: true,
               },
             },
           },
         },
       },
     },
-    offers: {
-      where: {
-        status: "ACCEPTED",
-      },
+    _count: {
       select: {
-        id: true,
+        offers: { where: { status: "ACCEPTED", jobPost: { status: "COMPLETED" } } },
       },
     },
     reviewsReceived: {
@@ -399,6 +464,7 @@ function publicProviderCardSelect() {
     id: true,
     name: true,
     storePlan: true,
+    storePlanExpiresAt: true,
     createdAt: true,
     profile: {
       select: {
@@ -417,19 +483,15 @@ function publicProviderCardSelect() {
             skill: {
               select: {
                 name: true,
-                slug: true,
               },
             },
           },
         },
       },
     },
-    offers: {
-      where: {
-        status: "ACCEPTED",
-      },
+    _count: {
       select: {
-        id: true,
+        offers: { where: { status: "ACCEPTED", jobPost: { status: "COMPLETED" } } },
       },
     },
   } satisfies Prisma.UserSelect;
@@ -453,13 +515,12 @@ function mapPublicProvider(provider: PublicProviderPayload): ProviderProfile {
     bio: profile?.bio || "مقدم خدمة ضمن منصة أرزاق.",
     avatarUrl: profile?.avatarUrl || fallbackAvatar,
     region: profile?.region ?? "ONLINE",
-    categorySlugs: profile?.skills.map((item) => item.skill.slug) ?? [],
     skills: profile?.skills.map((item) => item.skill.name) ?? [],
     rating: profile?.avgRating ?? 0,
     reviewsCount: profile?.totalReviews ?? 0,
-    completedJobs: provider.offers.length,
+    completedJobs: provider._count.offers,
     isTrusted: profile?.isTrusted ?? false,
-    storePlan: provider.storePlan,
+    storePlan: getEffectiveStorePlan(provider),
     whatsapp: profile?.showWhatsapp ? (profile.whatsapp ?? "") : "",
     portfolioUrls: profile?.portfolioUrls ?? [],
     portfolio:
@@ -489,13 +550,12 @@ function mapPublicProviderCard(provider: PublicProviderCardPayload): ProviderPro
     bio: profile?.bio || "مقدم خدمة ضمن منصة أرزاق.",
     avatarUrl: profile?.avatarUrl || fallbackAvatar,
     region: profile?.region ?? "ONLINE",
-    categorySlugs: profile?.skills.map((item) => item.skill.slug) ?? [],
     skills: profile?.skills.map((item) => item.skill.name) ?? [],
     rating: profile?.avgRating ?? 0,
     reviewsCount: profile?.totalReviews ?? 0,
-    completedJobs: provider.offers.length,
+    completedJobs: provider._count.offers,
     isTrusted: profile?.isTrusted ?? false,
-    storePlan: provider.storePlan,
+    storePlan: getEffectiveStorePlan(provider),
     whatsapp: profile?.showWhatsapp ? (profile.whatsapp ?? "") : "",
     portfolioUrls: profile?.portfolioUrls ?? [],
     portfolio: [],

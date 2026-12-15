@@ -45,7 +45,11 @@ export default async function StoreBillingPage({
       backLabel="العودة لمتجري"
       variant="dashboard"
     >
-      <StorePlanPaymentForm targetPlan={targetPlan} pendingRequest={checkout.pendingRequest} />
+      <StorePlanPaymentForm
+        targetPlan={targetPlan}
+        pendingRequest={checkout.pendingRequest}
+        methods={checkout.paymentMethods}
+      />
     </StoreRouteShell>
   );
 }

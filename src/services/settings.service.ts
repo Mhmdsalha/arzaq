@@ -188,6 +188,8 @@ export async function changeUserPassword(
     },
     data: {
       passwordHash,
+      // Signs out every device, including this one.
+      sessionVersion: { increment: 1 },
     },
   });
 }

@@ -1,4 +1,5 @@
 import type { DeliveryMethod, ListingType, Region } from "@prisma/client";
+import Link from "next/link";
 
 import { deliveryMethodLabels, storeSortLabels, type StoreSort } from "@/constants/store";
 import { regionLabels } from "@/constants/regions";
@@ -29,9 +30,9 @@ export function StoreFilters({
     <form action="/store" className={cn("rounded-2xl border border-slate-100 bg-white p-4 shadow-sm lg:p-5", className)}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-bold text-slate-950">الفلاتر</h2>
-        <a href="/store" className="rounded-xl px-3 py-2 text-sm font-semibold text-primary-dark">
+        <Link href="/store" className="rounded-xl px-3 py-2 text-sm font-semibold text-primary-dark">
           مسح الكل
-        </a>
+        </Link>
       </div>
 
       <div className="mt-5 grid gap-4">
