@@ -187,6 +187,7 @@ npm run lint                # Run ESLint
 npm run typecheck           # Run TypeScript checks
 npm test                    # Unit tests
 npm run test:db             # Database tests, need TEST_DATABASE_URL (local Postgres)
+npm run test:e2e            # Browser tests, need E2E_DATABASE_URL and a build first
 npm run format              # Format files with Prettier
 npm run db:studio           # Open Prisma Studio
 npm run db:migrate          # Run development migrations
@@ -205,10 +206,13 @@ npm run lint
 npm test
 npm run test:db
 npm run build
+npm run test:e2e
 npm run security:audit
 ```
 
-GitHub Actions runs the same checks on every pull request. `npm run test:e2e:smoke` runs the main scenario against the database in `.env` and writes test accounts to it, so never point it at production.
+GitHub Actions runs the same checks on every pull request.
+
+`npm run test:e2e` drives a real browser through signup with email verification, posting and approving a job, sending and accepting an offer, and ordering from the store. It starts the built app on port 3200 and a local mail catcher on port 2526, and it empties the database in `E2E_DATABASE_URL` first, so that must be a local database. It uses the installed Edge on Windows and Chrome elsewhere; set `E2E_BROWSER_CHANNEL` to pick another. `npm run test:e2e:smoke` runs the main scenario against the database in `.env` and writes test accounts to it, so never point it at production.
 
 `package.json` has `overrides` for `nodemailer`, `postcss`, `effect` and `deepmerge-ts`. They replace vulnerable versions that `next-auth`, `next` and `prisma` still ask for. Remove each one when its parent package updates.
 

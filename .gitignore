@@ -40,3 +40,7 @@ oud-store-design/
 lamsa-hero-check.png
 
 .vercel
+
+# Playwright
+/test-results/
+/playwright-report/
