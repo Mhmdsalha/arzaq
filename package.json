@@ -28,7 +28,8 @@
     "email:test": "node --env-file=.env --import tsx scripts/test-email.ts",
     "test:e2e:smoke": "node --env-file=.env --import tsx scripts/e2e-smoke.ts",
     "test": "vitest run --project unit",
-    "test:db": "vitest run --project db"
+    "test:db": "vitest run --project db",
+    "test:e2e": "playwright test"
   },
   "prisma": {
     "seed": "node --env-file=.env --import tsx prisma/seed.ts"
@@ -74,6 +75,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/forms": "^0.5.10",
     "@types/browser-image-compression": "^1.0.1",
     "@types/node": "^24.10.1",

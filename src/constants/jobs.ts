@@ -10,8 +10,8 @@ export const jobStatusLabels: Record<JobStatus, string> = {
   PENDING_REVIEW: "قيد المراجعة",
   NEEDS_EDIT: "يحتاج تعديلات",
   OPEN: "مفتوح",
-  IN_PROGRESS: "مغلق",
-  COMPLETED: "مغلق",
+  IN_PROGRESS: "قيد التنفيذ",
+  COMPLETED: "مكتمل",
   CANCELLED: "مغلق",
 };
 
@@ -19,8 +19,8 @@ export const adminJobStatusLabels: Record<JobStatus, string> = {
   PENDING_REVIEW: "قيد مراجعة الإدارة",
   NEEDS_EDIT: "يحتاج تعديلات",
   OPEN: "مفتوح",
-  IN_PROGRESS: "مغلق",
-  COMPLETED: "مغلق",
+  IN_PROGRESS: "قيد التنفيذ",
+  COMPLETED: "مكتمل",
   CANCELLED: "مغلق",
 };
 

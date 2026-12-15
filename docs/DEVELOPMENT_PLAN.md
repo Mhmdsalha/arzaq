@@ -51,7 +51,7 @@
 **الفرع:** `chore/quality-foundation`
 
 - [x] Vitest وقاعدة PostgreSQL داخل GitHub Actions (pgvector يُضاف في المرحلة 3)
-- [ ] Playwright لمسارات: التسجيل، نشر طلب، تقديم عرض، طلب من المتجر
+- [x] Playwright لمسارات: التسجيل، نشر طلب، تقديم عرض، طلب من المتجر
 - [x] CI يفحص: types، lint، tests، build، audit
 - [ ] حماية `main` (إعداد في GitHub)
 - [x] إصلاح المخزون: خصم ذري، وإعادة الكمية عند كل إلغاء مرة واحدة
