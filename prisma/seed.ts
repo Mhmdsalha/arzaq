@@ -2,7 +2,7 @@ import { AccountType, Region, UserRole } from "@prisma/client";
 import { hash } from "bcryptjs";
 
 import { prisma } from "../src/lib/prisma";
-import { categories, skills, slugify } from "./reference-data";
+import { categories, skillCategorySlug, skills, slugify } from "./reference-data";
 
 async function upsertCategories() {
   for (const category of categories) {
@@ -15,13 +15,18 @@ async function upsertCategories() {
 }
 
 async function upsertSkills() {
+  const categoryIds = new Map(
+    (await prisma.category.findMany({ select: { id: true, slug: true } })).map((c) => [c.slug, c.id]),
+  );
+
   for (const name of skills) {
     const slug = slugify(name);
+    const categoryId = categoryIds.get(skillCategorySlug(name) ?? "") ?? null;
 
     await prisma.skill.upsert({
       where: { slug },
-      update: { name },
-      create: { name, slug },
+      update: { name, categoryId },
+      create: { name, slug, categoryId },
     });
   }
 }

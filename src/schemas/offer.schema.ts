@@ -1,17 +1,22 @@
 import { z } from "zod";
 
-export const createOfferSchema = z.object({
-  jobPostId: z.string().trim().min(1, "الطلب غير صحيح"),
+import { checkPriceRange, priceRangeFields } from "@/schemas/price.schema";
+
+const offerFields = {
   message: z
     .string()
     .trim()
     .min(20, "رسالة العرض مطلوبة ولا تقل عن 20 حرفاً")
     .max(1000, "رسالة العرض لا تتجاوز 1000 حرف"),
-  price: z.string().trim().max(100, "السعر المقترح لا يتجاوز 100 حرف"),
+  ...priceRangeFields,
   duration: z.string().trim().max(50, "مدة التسليم لا تتجاوز 50 حرفاً"),
-});
+};
 
-export const updateOfferSchema = createOfferSchema.omit({ jobPostId: true });
+export const createOfferSchema = z
+  .object({ jobPostId: z.string().trim().min(1, "الطلب غير صحيح"), ...offerFields })
+  .superRefine(checkPriceRange);
+
+export const updateOfferSchema = z.object(offerFields).superRefine(checkPriceRange);
 
 export type CreateOfferInput = z.infer<typeof createOfferSchema>;
 export type UpdateOfferInput = z.infer<typeof updateOfferSchema>;

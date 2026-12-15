@@ -1,19 +1,11 @@
 import { AccountType, PrismaClient, Region, UserRole } from "@prisma/client";
 import { hash } from "bcryptjs";
 
-import { categories, skills, slugify } from "../prisma/reference-data";
+import { categories, skillCategorySlug, skills, slugify } from "../prisma/reference-data";
 
 const prisma = new PrismaClient();
 
 async function provisionReferenceData() {
-  const jobsCount = await prisma.jobPost.count();
-
-  if (jobsCount === 0) {
-    await prisma.profileSkill.deleteMany();
-    await prisma.skill.deleteMany();
-    await prisma.category.deleteMany();
-  }
-
   for (const category of categories) {
     const existing = await prisma.category.findFirst({
       where: {
@@ -29,8 +21,16 @@ async function provisionReferenceData() {
     }
   }
 
+  const categoryIds = new Map(
+    (await prisma.category.findMany({ select: { id: true, slug: true } })).map((c) => [
+      c.slug,
+      c.id,
+    ]),
+  );
+
   for (const name of skills) {
     const slug = slugify(name);
+    const categoryId = categoryIds.get(skillCategorySlug(name) ?? "") ?? null;
     const existing = await prisma.skill.findFirst({
       where: {
         OR: [{ slug }, { name }],
@@ -39,9 +39,9 @@ async function provisionReferenceData() {
     });
 
     if (existing) {
-      await prisma.skill.update({ where: { id: existing.id }, data: { name, slug } });
+      await prisma.skill.update({ where: { id: existing.id }, data: { name, slug, categoryId } });
     } else {
-      await prisma.skill.create({ data: { name, slug } });
+      await prisma.skill.create({ data: { name, slug, categoryId } });
     }
   }
 }

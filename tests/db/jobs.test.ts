@@ -11,7 +11,9 @@ import { countFulfilled, createJobPost, createUser } from "./factories";
 const offerInput = (jobPostId: string) => ({
   jobPostId,
   message: "أستطيع تنفيذ هذا الطلب بجودة عالية.",
-  price: "90",
+  priceMin: "90",
+  priceMax: "120",
+  priceUnit: "PROJECT" as const,
   duration: "يومان",
 });
 const yesterday = () => new Date(Date.now() - 24 * 60 * 60 * 1000);

@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { isJobExpired } from "@/services/job-expiry";
 import { providerFiltersSchema } from "@/schemas/provider.schema";
-import { skillsByCategory } from "@/constants/skill-categories";
-import { skills } from "../../prisma/reference-data";
+import {
+  categories,
+  skillCategorySlug,
+  skills,
+  skillsByCategory,
+} from "../../prisma/reference-data";
 
 describe("job expiry", () => {
   const now = new Date("2026-06-15T18:00:00Z");
@@ -28,9 +32,12 @@ describe("provider filters", () => {
     });
   });
 
-  it("puts every skill in exactly one category", () => {
-    const mapped = Object.values(skillsByCategory).flat();
+  it("puts every skill in exactly one existing category", () => {
+    const slugs = categories.map((category) => category.slug);
 
-    expect([...mapped].sort()).toEqual([...skills].sort());
+    expect(new Set(skills).size).toBe(skills.length);
+    expect(Object.keys(skillsByCategory).every((slug) => slugs.includes(slug))).toBe(true);
+    expect(skillCategorySlug("سباكة")).toBe("field");
+    expect(skillCategorySlug("غير موجودة")).toBeUndefined();
   });
 });

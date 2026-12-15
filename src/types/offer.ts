@@ -1,15 +1,20 @@
-import type { JobStatus, OfferStatus, Region, WorkMode } from "@prisma/client";
+import type { JobStatus, OfferStatus, PriceUnit, Region, WorkMode } from "@prisma/client";
 
+/** Form values: empty strings mean "not given". */
 export type OfferFormDefaults = {
   message: string;
-  price: string;
+  priceMin: string;
+  priceMax: string;
+  priceUnit: PriceUnit | "";
   duration: string;
 };
 
 export type UserOfferItem = {
   id: string;
   message: string;
+  /** Ready to show: the structured range, an older free-text price, or "حسب الاتفاق". */
   price: string;
+  priceForm: Pick<OfferFormDefaults, "priceMin" | "priceMax" | "priceUnit">;
   duration: string;
   status: OfferStatus;
   createdAt: Date;

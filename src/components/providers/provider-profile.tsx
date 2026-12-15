@@ -1,4 +1,4 @@
-import { BadgeCheck, BriefcaseBusiness, MapPin, Star } from "lucide-react";
+import { BadgeCheck, BriefcaseBusiness, Clock, MapPin, Star, Wallet } from "lucide-react";
 import Image from "next/image";
 
 import { ProviderPortfolio } from "@/components/providers/provider-portfolio";
@@ -72,9 +72,29 @@ export function ProviderProfile({ provider }: { provider: ProviderProfileType })
             </div>
             <div className="space-y-3 text-sm text-slate-600">
               <p className="flex items-center gap-2">
-                <MapPin className="size-4 text-primary" />
-                {regionLabels[provider.region]}
+                <MapPin className="size-4 shrink-0 text-primary" />
+                {[provider.region, ...provider.serviceAreas]
+                  .map((region) => regionLabels[region])
+                  .join("، ")}
               </p>
+              {provider.priceLabel ? (
+                <p className="flex items-center gap-2 font-semibold text-slate-800">
+                  <Wallet className="size-4 shrink-0 text-primary" />
+                  السعر: {provider.priceLabel}
+                </p>
+              ) : null}
+              {provider.workingHoursLabel ? (
+                <p className="flex items-center gap-2">
+                  <Clock className="size-4 shrink-0 text-primary" />
+                  {provider.workingHoursLabel}
+                </p>
+              ) : null}
+              {provider.yearsExperience !== null ? (
+                <p className="flex items-center gap-2">
+                  <BriefcaseBusiness className="size-4 shrink-0 text-primary" />
+                  {formatYears(provider.yearsExperience)}
+                </p>
+              ) : null}
               <div>
                 <p className="mb-2 font-semibold text-slate-950">متوسط التقييم</p>
                 <StarRating value={provider.rating} showValue size="md" />
@@ -114,4 +134,13 @@ function Metric({
       <p className="text-xs text-slate-500">{label}</p>
     </div>
   );
+}
+
+/** Arabic plural for years of experience. */
+function formatYears(years: number) {
+  if (years === 0) return "بدأ العمل حديثاً";
+  if (years === 1) return "خبرة سنة واحدة";
+  if (years === 2) return "خبرة سنتين";
+  if (years <= 10) return `خبرة ${years} سنوات`;
+  return `خبرة ${years} سنة`;
 }

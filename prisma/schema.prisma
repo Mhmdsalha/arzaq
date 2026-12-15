@@ -107,6 +107,15 @@ enum DeliveryMethod {
   WHATSAPP
 }
 
+/// What a price is for. Prices without a unit cannot be compared.
+enum PriceUnit {
+  VISIT
+  HOUR
+  DAY
+  METER
+  PROJECT
+}
+
 enum StorePlan {
   GAZA
   MAJDAL
@@ -126,23 +135,23 @@ enum StorePlanPaymentMethod {
 }
 
 model User {
-  id           String      @id @default(cuid())
-  name         String
-  email        String?     @unique
-  phone        String?     @unique
-  passwordHash String
-  role         UserRole    @default(USER)
-  accountType  AccountType @default(CLIENT)
-  storePlan    StorePlan   @default(GAZA)
-  isVerified   Boolean     @default(false)
-  isBanned     Boolean     @default(false)
+  id                 String      @id @default(cuid())
+  name               String
+  email              String?     @unique
+  phone              String?     @unique
+  passwordHash       String
+  role               UserRole    @default(USER)
+  accountType        AccountType @default(CLIENT)
+  storePlan          StorePlan   @default(GAZA)
+  isVerified         Boolean     @default(false)
+  isBanned           Boolean     @default(false)
   /// When a paid plan stops applying. Null means no end date (free plan or granted by an admin).
   storePlanExpiresAt DateTime?
   /// Bumped on ban, role or password change. Sessions issued with an older value stop working.
-  sessionVersion Int       @default(0)
-  deletedAt    DateTime?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  sessionVersion     Int         @default(0)
+  deletedAt          DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
   profile              Profile?
   jobPosts             JobPost[]
@@ -164,21 +173,30 @@ model User {
 }
 
 model Profile {
-  id            String   @id @default(cuid())
-  userId        String   @unique
-  title         String?
-  bio           String?
-  region        Region
-  workMode      WorkMode @default(BOTH)
-  avatarUrl     String?
-  whatsapp      String?
-  showWhatsapp  Boolean  @default(false)
-  portfolioUrls String[] @default([])
-  avgRating     Float    @default(0)
-  totalReviews  Int      @default(0)
-  isTrusted     Boolean  @default(false)
-  isAvailable   Boolean  @default(true)
-  updatedAt     DateTime @updatedAt
+  id              String     @id @default(cuid())
+  userId          String     @unique
+  title           String?
+  bio             String?
+  region          Region
+  workMode        WorkMode   @default(BOTH)
+  avatarUrl       String?
+  whatsapp        String?
+  showWhatsapp    Boolean    @default(false)
+  portfolioUrls   String[]   @default([])
+  avgRating       Float      @default(0)
+  totalReviews    Int        @default(0)
+  isTrusted       Boolean    @default(false)
+  isAvailable     Boolean    @default(true)
+  /// Starting price range in shekels, with its unit. All three are set together or not at all.
+  priceMin        Decimal?   @db.Decimal(10, 2)
+  priceMax        Decimal?   @db.Decimal(10, 2)
+  priceUnit       PriceUnit?
+  /// Regions the provider also works in, besides `region`.
+  serviceAreas    Region[]   @default([])
+  /// { days: number[] (0 = Sunday), from: "HH:MM", to: "HH:MM" }, Gaza time. See profile.schema.ts.
+  workingHours    Json?
+  yearsExperience Int?
+  updatedAt       DateTime   @updatedAt
 
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   skills         ProfileSkill[]
@@ -194,14 +212,19 @@ model Category {
 
   jobPosts JobPost[]
   listings Listing[]
+  skills   Skill[]
 }
 
 model Skill {
-  id   String @id @default(cuid())
-  name String @unique
-  slug String @unique
+  id         String  @id @default(cuid())
+  name       String  @unique
+  slug       String  @unique
+  categoryId String?
 
+  category Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   profiles ProfileSkill[]
+
+  @@index([categoryId])
 }
 
 model ProfileSkill {
@@ -254,7 +277,11 @@ model JobPost {
 model Offer {
   id         String      @id @default(cuid())
   message    String
+  /// Free text from before structured prices. New offers use priceMin, priceMax and priceUnit.
   price      String?
+  priceMin   Decimal?    @db.Decimal(10, 2)
+  priceMax   Decimal?    @db.Decimal(10, 2)
+  priceUnit  PriceUnit?
   duration   String?
   status     OfferStatus @default(PENDING)
   createdAt  DateTime    @default(now())
@@ -350,6 +377,8 @@ model Order {
   address       String?
   disputeReason String?
   disputedAt    DateTime?
+  /// First time the seller confirmed or declined the order. Measures how fast sellers reply.
+  respondedAt   DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   listingId     String

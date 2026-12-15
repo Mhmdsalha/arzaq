@@ -1,4 +1,4 @@
-import type { AccountType, Region, StorePlan, WorkMode } from "@prisma/client";
+import type { AccountType, PriceUnit, Region, StorePlan, WorkMode } from "@prisma/client";
 
 export type SkillOption = {
   id: string;
@@ -23,6 +23,15 @@ export type EditableProfile = {
   portfolioUrls: string[];
   skillIds: string[];
   isAvailable: boolean;
+  /** Form values: empty strings mean "not given". */
+  priceMin: string;
+  priceMax: string;
+  priceUnit: PriceUnit | "";
+  yearsExperience: string;
+  serviceAreas: Region[];
+  workingDays: number[];
+  workFrom: string;
+  workTo: string;
 };
 
 export type ProfileEditorData = {

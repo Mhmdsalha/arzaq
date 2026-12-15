@@ -87,7 +87,7 @@ function SubmittedOfferCard({ offer }: { offer: UserOfferItem }) {
             jobPostId={offer.job.id}
             defaults={{
               message: offer.message,
-              price: offer.price,
+              ...offer.priceForm,
               duration: offer.duration,
             }}
             onDone={() => setIsEditing(false)}
@@ -260,7 +260,11 @@ function ReceivedOfferCard({
         </p>
       ) : null}
       {offer.status === "ACCEPTED" && isJobCompleted && !offer.reviewedByCurrentUser ? (
-        <ReviewForm receiverId={offer.provider.id} jobPostId={jobId} receiverName={offer.provider.name} />
+        <ReviewForm
+          receiverId={offer.provider.id}
+          jobPostId={jobId}
+          receiverName={offer.provider.name}
+        />
       ) : null}
 
       {offer.status === "ACCEPTED" && offer.reviewedByCurrentUser ? (

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { updateProfileAction } from "@/actions/profile.actions";
 import { AvatarUploader } from "@/components/profile/avatar-uploader";
 import { PortfolioLinksEditor } from "@/components/profile/portfolio-links-editor";
+import { ProviderDetailsFields } from "@/components/profile/provider-details-fields";
 import { RegionSelector } from "@/components/profile/region-selector";
 import { SkillsSelector } from "@/components/profile/skills-selector";
 import { WorkModeSelector } from "@/components/profile/work-mode-selector";
@@ -42,6 +43,14 @@ export function ProfileForm({ data }: { data: ProfileEditorData }) {
       whatsapp: data.profile.whatsapp,
       avatarUrl: data.profile.avatarUrl,
       portfolioUrls: data.profile.portfolioUrls.length > 0 ? data.profile.portfolioUrls : [""],
+      priceMin: data.profile.priceMin,
+      priceMax: data.profile.priceMax,
+      priceUnit: data.profile.priceUnit,
+      yearsExperience: data.profile.yearsExperience,
+      serviceAreas: data.profile.serviceAreas,
+      workingDays: data.profile.workingDays,
+      workFrom: data.profile.workFrom || "08:00",
+      workTo: data.profile.workTo || "17:00",
     },
   });
 
@@ -63,6 +72,8 @@ export function ProfileForm({ data }: { data: ProfileEditorData }) {
   const portfolioUrls = useWatch({ control, name: "portfolioUrls" }) ?? [""];
   const region = useWatch({ control, name: "region" });
   const workMode = useWatch({ control, name: "workMode" });
+  const serviceAreas = useWatch({ control, name: "serviceAreas" }) ?? [];
+  const workingDays = useWatch({ control, name: "workingDays" }) ?? [];
   const isProvider = data.profile.accountType === "PROVIDER";
 
   return (
@@ -137,6 +148,20 @@ export function ProfileForm({ data }: { data: ProfileEditorData }) {
                 placeholder="اكتب نبذة قصيرة عن خبرتك والخدمات التي تقدمها"
                 error={errors.bio?.message}
                 {...register("bio")}
+              />
+
+              <ProviderDetailsFields
+                register={register}
+                errors={errors}
+                homeRegion={region}
+                serviceAreas={serviceAreas}
+                workingDays={workingDays}
+                onServiceAreasChange={(areas) =>
+                  setValue("serviceAreas", areas, { shouldDirty: true, shouldValidate: true })
+                }
+                onWorkingDaysChange={(days) =>
+                  setValue("workingDays", days, { shouldDirty: true, shouldValidate: true })
+                }
               />
 
               <label className="flex min-h-11 items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">

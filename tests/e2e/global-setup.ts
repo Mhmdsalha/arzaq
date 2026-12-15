@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 
-import { categories, skills, slugify } from "../../prisma/reference-data";
+import { categories, skillCategorySlug, skills, slugify } from "../../prisma/reference-data";
 import { PASSWORD, accounts, e2eDatabaseUrl } from "./support/env";
 import { startMailServer } from "./support/mail-server";
 
@@ -42,8 +42,16 @@ async function resetTables(prisma: PrismaClient) {
 }
 
 async function seed(prisma: PrismaClient) {
-  await prisma.category.createMany({ data: categories });
-  await prisma.skill.createMany({ data: skills.map((name) => ({ name, slug: slugify(name) })) });
+  await prisma.category.createMany({
+    data: categories.map((category) => ({ ...category, id: category.slug })),
+  });
+  await prisma.skill.createMany({
+    data: skills.map((name) => ({
+      name,
+      slug: slugify(name),
+      categoryId: skillCategorySlug(name) ?? null,
+    })),
+  });
 
   const passwordHash = await hash(PASSWORD, 4);
   const skill = await prisma.skill.findFirstOrThrow({ where: { name: "تصميم جرافيك" } });

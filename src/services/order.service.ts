@@ -208,6 +208,15 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus, se
 
   await prisma.$transaction(async (tx) => {
     await changeOrderStatus(tx, { orderId: order.id, from: order.status, to: status });
+
+    // The seller's first answer to a new order, for measuring how fast sellers reply.
+    if (order.status === "PENDING") {
+      await tx.order.updateMany({
+        where: { id: order.id, respondedAt: null },
+        data: { respondedAt: new Date() },
+      });
+    }
+
     await tx.notification.create({
       data: {
         userId: order.buyerId,

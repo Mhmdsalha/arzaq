@@ -1,7 +1,10 @@
 import type { Prisma } from "@prisma/client";
 
+import { formatPriceRange, toPriceRange } from "@/constants/prices";
 import { assertProvider } from "@/lib/authGuards";
 import { prisma } from "@/lib/prisma";
+import { priceRangeData } from "@/schemas/price.schema";
+import type { UpdateOfferInput } from "@/schemas/offer.schema";
 import { isJobExpired } from "@/services/job-expiry";
 import type {
   JobOffersData,
@@ -12,11 +15,7 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 12;
 
-export type OfferInput = {
-  message: string;
-  price?: string;
-  duration?: string;
-};
+export type OfferInput = UpdateOfferInput;
 
 export async function createOffer(data: OfferInput & { jobPostId: string }, userId: string) {
   const user = await prisma.user.findFirst({
@@ -86,7 +85,7 @@ export async function createOffer(data: OfferInput & { jobPostId: string }, user
       jobPostId: data.jobPostId,
       providerId: userId,
       message: data.message,
-      price: normalizeOptionalText(data.price),
+      ...priceRangeData(data),
       duration: normalizeOptionalText(data.duration),
     },
     select: {
@@ -115,7 +114,9 @@ export async function updateOffer(id: string, data: OfferInput, userId: string) 
     },
     data: {
       message: data.message,
-      price: normalizeOptionalText(data.price),
+      ...priceRangeData(data),
+      // A structured price replaces the old free-text one; without it the old text stays.
+      ...(data.priceMin !== "" ? { price: null } : {}),
       duration: normalizeOptionalText(data.duration),
     },
   });
@@ -281,6 +282,9 @@ export async function getUserOffers(
         id: true,
         message: true,
         price: true,
+        priceMin: true,
+        priceMax: true,
+        priceUnit: true,
         duration: true,
         status: true,
         createdAt: true,
@@ -353,6 +357,9 @@ export async function getJobOffers(jobId: string, userId: string): Promise<JobOf
           id: true,
           message: true,
           price: true,
+          priceMin: true,
+          priceMax: true,
+          priceUnit: true,
           duration: true,
           status: true,
           createdAt: true,
@@ -409,6 +416,9 @@ function mapUserOffer(
       id: true;
       message: true;
       price: true;
+      priceMin: true;
+      priceMax: true;
+      priceUnit: true;
       duration: true;
       status: true;
       createdAt: true;
@@ -430,7 +440,12 @@ function mapUserOffer(
   return {
     id: offer.id,
     message: offer.message,
-    price: offer.price ?? "حسب الاتفاق",
+    price: offerPriceLabel(offer),
+    priceForm: {
+      priceMin: offer.priceMin?.toString() ?? "",
+      priceMax: offer.priceMax?.toString() ?? "",
+      priceUnit: offer.priceUnit ?? "",
+    },
     duration: offer.duration ?? "حسب الاتفاق",
     status: offer.status,
     createdAt: offer.createdAt,
@@ -455,6 +470,9 @@ function mapReceivedOffer(
       id: true;
       message: true;
       price: true;
+      priceMin: true;
+      priceMax: true;
+      priceUnit: true;
       duration: true;
       status: true;
       createdAt: true;
@@ -482,7 +500,7 @@ function mapReceivedOffer(
   return {
     id: offer.id,
     message: offer.message,
-    price: offer.price ?? "حسب الاتفاق",
+    price: offerPriceLabel(offer),
     duration: offer.duration ?? "حسب الاتفاق",
     status: offer.status,
     createdAt: offer.createdAt,
@@ -516,4 +534,10 @@ function sortReceivedOffers(a: ReceivedOfferItem, b: ReceivedOfferItem) {
 
 function normalizeOptionalText(value?: string) {
   return value?.trim() || null;
+}
+
+function offerPriceLabel(offer: Parameters<typeof toPriceRange>[0] & { price: string | null }) {
+  const range = toPriceRange(offer);
+
+  return range ? formatPriceRange(range) : (offer.price ?? "حسب الاتفاق");
 }
