@@ -10,6 +10,13 @@ const optionalString = z.preprocess(
   z.string().min(1).optional(),
 );
 
+function positiveInt(fallback: number) {
+  return z.preprocess(
+    (value) => (value === "" || value === undefined ? undefined : Number(value)),
+    z.number().int().positive().default(fallback),
+  );
+}
+
 const envSchema = z
   .object({
     DATABASE_URL: z.string().url(),
@@ -64,6 +71,17 @@ const envSchema = z
     PAYMENT_JAWAL_PAY_NUMBER: optionalString,
 
     ADMIN_ALLOWED_IPS: optionalString,
+
+    // AI stays off without a key. AI_FEATURES lists the features to turn on, separated by commas.
+    GROQ_API_KEY: optionalString,
+    AI_TEXT_MODEL: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().min(1).default("openai/gpt-oss-20b"),
+    ),
+    AI_FEATURES: optionalString,
+    AI_DAILY_REQUEST_LIMIT: positiveInt(80),
+    AI_USER_DAILY_LIMIT: positiveInt(10),
+    AI_TIMEOUT_MS: positiveInt(15_000),
     ADMIN_SECRET_PATH: optionalString,
   })
   .superRefine((value, ctx) => {
