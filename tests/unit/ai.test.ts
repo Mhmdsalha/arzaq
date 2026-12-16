@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { AiError, requestCompletion, toModelJsonSchema } from "@/lib/ai/client";
 import { aiSettings, isAiFeatureEnabled } from "@/lib/ai/config";
-import { buildMessages } from "@/lib/ai/generate";
+import { buildMessages } from "@/lib/ai/messages";
 import {
   EMAIL_PLACEHOLDER,
   LINK_PLACEHOLDER,
