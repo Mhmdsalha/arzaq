@@ -17,6 +17,11 @@ export type AiPrompt<T> = {
   schema: z.ZodType<T>;
   maxOutputTokens?: number;
   temperature?: number;
+  /**
+   * A feature's own check on the reply, after Zod. Returns why the reply is rejected, or null.
+   * Used, for example, to refuse a profile text with a number the provider never gave.
+   */
+  check?: (data: T, sentInput: unknown) => string | null;
 };
 
 export type AiResult<T> = {
@@ -76,6 +81,13 @@ export async function generateStructured<T>(
       sleep: options.sleep,
     });
 
+    const data = redactDeep(result.data).value;
+    const rejection = prompt.check?.(data, sentInput);
+
+    if (rejection) {
+      throw new AiError("failed_check", rejection);
+    }
+
     await finishAiRequest(usageLogId, {
       status: "SUCCESS",
       inputTokens: result.inputTokens,
@@ -83,7 +95,7 @@ export async function generateStructured<T>(
       latencyMs: Date.now() - startedAt,
     });
 
-    return { data: redactDeep(result.data).value, sentInput, usageLogId };
+    return { data, sentInput, usageLogId };
   } catch (error) {
     const aiError = error instanceof AiError ? error : new AiError("upstream_error");
 

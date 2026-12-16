@@ -76,7 +76,7 @@ const envSchema = z
     GROQ_API_KEY: optionalString,
     AI_TEXT_MODEL: z.preprocess(
       (value) => (value === "" ? undefined : value),
-      z.string().min(1).default("openai/gpt-oss-20b"),
+      z.string().min(1).default("openai/gpt-oss-120b"),
     ),
     AI_FEATURES: optionalString,
     AI_DAILY_REQUEST_LIMIT: positiveInt(80),

@@ -211,11 +211,24 @@ describe("AI suggestions", () => {
     const { user, id } = await suggestion();
     const stranger = await createUser();
 
-    expect(await decideSuggestion(stranger.id, id, { decision: "ACCEPTED" })).toBeNull();
     expect(
-      await decideSuggestion(user.id, id, { decision: "EDITED", finalOutput: { bio: "معدّل" } }),
+      await decideSuggestion(
+        { userId: stranger.id, suggestionId: id, feature: "PROFILE_IMPROVER" },
+        { decision: "ACCEPTED" },
+      ),
+    ).toBeNull();
+    expect(
+      await decideSuggestion(
+        { userId: user.id, suggestionId: id, feature: "PROFILE_IMPROVER" },
+        { decision: "EDITED", finalOutput: { bio: "معدّل" } },
+      ),
     ).toEqual({ finalOutput: { bio: "معدّل" } });
-    expect(await decideSuggestion(user.id, id, { decision: "ACCEPTED" })).toBeNull();
+    expect(
+      await decideSuggestion(
+        { userId: user.id, suggestionId: id, feature: "PROFILE_IMPROVER" },
+        { decision: "ACCEPTED" },
+      ),
+    ).toBeNull();
 
     const saved = await prisma.aiSuggestion.findUniqueOrThrow({ where: { id } });
     expect(saved.status).toBe("EDITED");
@@ -225,7 +238,12 @@ describe("AI suggestions", () => {
   it("a rejection keeps nothing", async () => {
     const { user, id } = await suggestion();
 
-    expect(await decideSuggestion(user.id, id, { decision: "REJECTED" })).toEqual({
+    expect(
+      await decideSuggestion(
+        { userId: user.id, suggestionId: id, feature: "PROFILE_IMPROVER" },
+        { decision: "REJECTED" },
+      ),
+    ).toEqual({
       finalOutput: null,
     });
     expect((await prisma.aiSuggestion.findUniqueOrThrow({ where: { id } })).finalOutput).toBeNull();

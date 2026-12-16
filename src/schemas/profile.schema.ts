@@ -22,6 +22,7 @@ export const profileSchema = z
     name: z.string().trim().min(2, "الاسم مطلوب ولا يقل عن حرفين").max(80, "الاسم طويل جدًا"),
     title: z.string().trim().max(120, "العنوان المهني طويل جدًا"),
     bio: z.string().trim().max(500, "النبذة لا تتجاوز 500 حرف"),
+    bioEn: z.string().trim().max(600, "النبذة الإنجليزية لا تتجاوز 600 حرف"),
     region: z.enum(regionValues, { error: "يجب اختيار منطقة" }),
     workMode: z.enum(workModeValues, { error: "يجب اختيار طريقة العمل" }),
     isAvailable: z.boolean(),

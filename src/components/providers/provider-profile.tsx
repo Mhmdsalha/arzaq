@@ -40,6 +40,11 @@ export function ProviderProfile({ provider }: { provider: ProviderProfileType })
                 </div>
                 <p className="text-lg font-medium text-slate-700">{provider.title}</p>
                 <p className="leading-8 text-slate-600">{provider.bio}</p>
+                {provider.bioEn ? (
+                  <p lang="en" dir="ltr" className="text-left leading-7 text-slate-500">
+                    {provider.bioEn}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   {provider.skills.map((skill) => (
                     <span

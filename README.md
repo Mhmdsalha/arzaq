@@ -194,6 +194,7 @@ npm run db:migrate          # Run development migrations
 npm run db:deploy           # Apply migrations in production
 npm run db:seed:demo -- --confirm  # 150 demo providers with reviews, for development only
 npm run ai:check            # One test request to Groq with the key in .env
+npm run eval:profiles       # Profile text prompt on 10 thin profiles, real model
 npm run test:e2e:smoke      # Run the main smoke E2E scenario
 npm run security:audit      # Run npm audit at moderate level
 ```
@@ -232,6 +233,8 @@ Every request goes through `generateStructured` in `src/lib/ai/generate.ts`, whi
 - logs the feature, prompt version, tokens, time and result in `AiUsageLog`, never the text.
 
 A text the AI writes for a user is stored in `AiSuggestion` and changes nothing until its owner accepts or edits it.
+
+**Profile improver** (`AI_FEATURES="profile-improver"`). On their profile page, providers see a completeness score out of 100, computed in code, and a short question for each missing piece. They can ask for an Arabic and English title and bio written from their saved details. The text is rejected before they see it if it contains a number they never entered. They compare it with their current text, edit it, and accept or reject it. Results on 10 thin profiles, with every text checked by hand, are in [`evals/results/profiles.md`](evals/results/profiles.md).
 
 Groq does not keep API inputs or outputs by default. You can also turn on Zero Data Retention under Data Controls in the Groq console.
 

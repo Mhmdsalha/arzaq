@@ -21,6 +21,7 @@
     "db:provision": "node --env-file=.env --import tsx scripts/provision-core-data.ts",
     "db:seed:demo": "node --env-file=.env --import tsx scripts/seed-demo.ts",
     "ai:check": "node --env-file-if-exists=.env --import tsx scripts/ai-check.ts",
+    "eval:profiles": "node --env-file-if-exists=.env --import tsx scripts/eval-profiles.ts",
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio",
     "db:generate": "prisma generate",

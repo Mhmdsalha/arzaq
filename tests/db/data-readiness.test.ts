@@ -13,6 +13,7 @@ function profileInput(overrides: Partial<ProfileInput> = {}): ProfileInput {
     name: "مقدم خدمة",
     title: "فني كهرباء",
     bio: "تمديدات وصيانة كهرباء منزلية.",
+    bioEn: "",
     region: "GAZA_CITY",
     workMode: "FIELD",
     isAvailable: true,

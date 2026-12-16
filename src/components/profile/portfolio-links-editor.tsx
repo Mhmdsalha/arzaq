@@ -33,7 +33,7 @@ export function PortfolioLinksEditor({
   }
 
   return (
-    <div className="grid gap-3">
+    <div id="portfolio" className="grid scroll-mt-24 gap-3">
       <div className="flex items-center justify-between gap-3">
         <Label>روابط الأعمال</Label>
         <Button

@@ -76,6 +76,7 @@ function sanitizeProfileInput(input: ProfileInput): ProfileInput {
     name: sanitizeText(input.name),
     title: sanitizeText(input.title ?? ""),
     bio: sanitizeText(input.bio ?? ""),
+    bioEn: sanitizeText(input.bioEn ?? ""),
     whatsapp: sanitizePhone(input.whatsapp ?? ""),
     avatarUrl: sanitizeUrl(input.avatarUrl ?? ""),
     portfolioUrls: input.portfolioUrls.map(sanitizeUrl).filter(Boolean),

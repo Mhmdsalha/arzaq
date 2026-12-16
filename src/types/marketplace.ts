@@ -58,6 +58,7 @@ export type ProviderProfile = {
   name: string;
   title: string;
   bio: string;
+  bioEn: string | null;
   avatarUrl: string;
   region: RegionKey;
   skills: string[];

@@ -15,6 +15,7 @@ export type AiErrorCode =
   | "rate_limited"
   | "timeout"
   | "bad_response"
+  | "failed_check"
   | "upstream_error";
 
 export class AiError extends Error {
@@ -173,6 +174,16 @@ export async function requestCompletion<T>(
       throw new AiError("upstream_error", `status ${response.status}`);
     }
 
+    // The model's JSON did not validate, often because reasoning used up the token budget.
+    // Another sample usually succeeds.
+    if (response.status === 400 && (await errorCode(response)) === "json_validate_failed") {
+      if (attempt < MAX_ATTEMPTS) {
+        continue;
+      }
+
+      throw new AiError("bad_response", "json_validate_failed");
+    }
+
     if (!response.ok) {
       // The body may echo part of the request, so only the status is kept.
       throw new AiError(
@@ -182,6 +193,15 @@ export async function requestCompletion<T>(
     }
 
     return parseCompletion(await readJson(response, signal), request.schema);
+  }
+}
+
+async function errorCode(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.clone().json()) as { error?: { code?: unknown } };
+    return typeof body.error?.code === "string" ? body.error.code : null;
+  } catch {
+    return null;
   }
 }
 

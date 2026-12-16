@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { storePlans } from "@/constants/store-plans";
+import { cn } from "@/lib/utils";
 import { profileSchema, type ProfileInput } from "@/schemas/profile.schema";
 import type { ProfileEditorData } from "@/types/profile";
 
@@ -35,6 +36,7 @@ export function ProfileForm({ data }: { data: ProfileEditorData }) {
       name: data.profile.name,
       title: data.profile.title,
       bio: data.profile.bio,
+      bioEn: data.profile.bioEn,
       region: data.profile.region,
       workMode: data.profile.workMode,
       isAvailable: data.profile.isAvailable,
@@ -150,6 +152,17 @@ export function ProfileForm({ data }: { data: ProfileEditorData }) {
                 {...register("bio")}
               />
 
+              <TextAreaField
+                id="bioEn"
+                label="نبذة بالإنجليزية (اختياري)"
+                placeholder="A short English version for clients who read English"
+                dir="ltr"
+                lang="en"
+                className="min-h-24 text-left"
+                error={errors.bioEn?.message}
+                {...register("bioEn")}
+              />
+
               <ProviderDetailsFields
                 register={register}
                 errors={errors}
@@ -241,6 +254,7 @@ function TextAreaField({
   id,
   label,
   error,
+  className,
   ...props
 }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
   id: string;
@@ -252,7 +266,10 @@ function TextAreaField({
       <Label htmlFor={id}>{label}</Label>
       <textarea
         id={id}
-        className="min-h-32 w-full rounded-xl border border-input bg-white px-3 py-2 text-sm leading-7 transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        className={cn(
+          "min-h-32 w-full scroll-mt-24 rounded-xl border border-input bg-white px-3 py-2 text-sm leading-7 transition-colors placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+          className,
+        )}
         aria-invalid={Boolean(error)}
         {...props}
       />

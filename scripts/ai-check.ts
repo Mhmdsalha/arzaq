@@ -10,7 +10,7 @@ import { requestCompletion } from "../src/lib/ai/client";
 import { buildMessages } from "../src/lib/ai/messages";
 
 const apiKey = process.env.GROQ_API_KEY;
-const model = process.env.AI_TEXT_MODEL || "openai/gpt-oss-20b";
+const model = process.env.AI_TEXT_MODEL || "openai/gpt-oss-120b";
 
 if (!apiKey) {
   console.error("GROQ_API_KEY is empty. Add it to .env first.");
