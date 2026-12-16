@@ -14,6 +14,8 @@ export const aiFeatureNames: Record<AiFeature, string> = {
 export type AiSettings = {
   apiKey: string | undefined;
   model: string;
+  /** For prompts that only extract data, such as reading a price question. */
+  fastModel: string;
   enabledFeatures: ReadonlySet<AiFeature>;
   dailyRequestLimit: number;
   userDailyLimit: number;
@@ -40,6 +42,7 @@ export function aiSettings(source: typeof env = env): AiSettings {
   return {
     apiKey: source.GROQ_API_KEY,
     model: source.AI_TEXT_MODEL,
+    fastModel: source.AI_FAST_MODEL,
     enabledFeatures,
     dailyRequestLimit: source.AI_DAILY_REQUEST_LIMIT,
     userDailyLimit: source.AI_USER_DAILY_LIMIT,

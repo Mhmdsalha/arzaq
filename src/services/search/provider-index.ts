@@ -233,17 +233,19 @@ let building: Promise<ProviderIndex> | null = null;
 let syncPausedUntil = 0;
 
 /**
- * The index, rebuilt at most once a minute. With AI settings, profiles whose text changed are
- * embedded during the rebuild; if that fails, search goes on without their vectors.
+ * The index, rebuilt at most once a minute. A search never waits for a rebuild once an index
+ * exists: it gets the current one while the next is built. With AI settings, profiles whose text
+ * changed are embedded during the rebuild; if that fails, search goes on without their vectors.
  */
 export async function getProviderIndex(
   settings: AiSettings | null,
   fetchImpl?: typeof fetch,
 ): Promise<ProviderIndex> {
   const model = settings?.embeddingModel ?? null;
+  const usable = cached && cached.model === model ? cached : null;
 
-  if (cached && cached.model === model && Date.now() - cached.at < INDEX_TTL_MS) {
-    return cached.index;
+  if (usable && Date.now() - usable.at < INDEX_TTL_MS) {
+    return usable.index;
   }
 
   building ??= (async () => {
@@ -265,6 +267,12 @@ export async function getProviderIndex(
       building = null;
     }
   })();
+
+  if (usable) {
+    // Stale but usable: answer now, and let the rebuild finish on its own.
+    building.catch((error: unknown) => console.error("Search index was not rebuilt", error));
+    return usable.index;
+  }
 
   return building;
 }

@@ -14,6 +14,7 @@ import { createUser } from "./factories";
 const settings: AiSettings = {
   apiKey: "test-key",
   model: "openai/gpt-oss-20b",
+  fastModel: "openai/gpt-oss-20b",
   enabledFeatures: new Set(["PROFILE_IMPROVER"]),
   dailyRequestLimit: 1_000,
   userDailyLimit: 50,

@@ -22,10 +22,12 @@ export function normalizeArabic(text: string): string {
     .trim();
 }
 
-// Attached particles: و (and), ب (with), ل (for), ف, ك, and the article ال with them.
-const PREFIXES = ["وبال", "وال", "بال", "لل", "كال", "فال", "ال", "و", "ب", "ل"];
+// The article ال, alone or with an attached particle. A lone letter (و، ب، ل) is not removed
+// here, because many words start with one: بلاط، بويه، لابتوب. See withoutParticle.
+const PREFIXES = ["وبال", "وال", "بال", "لل", "كال", "فال", "ال"];
+const PARTICLES = ["و", "ب", "ل", "ف", "ك"];
 
-/** A rough stem: drops the article and one attached particle, keeping at least 3 letters. */
+/** A rough stem: drops the article and a particle attached to it, keeping at least 3 letters. */
 export function stemArabic(word: string): string {
   for (const prefix of PREFIXES) {
     if (word.startsWith(prefix) && word.length - prefix.length >= 3) {
@@ -34,6 +36,11 @@ export function stemArabic(word: string): string {
   }
 
   return word;
+}
+
+/** The word without one attached letter (بخانيونس → خانيونس), or null if it has none. */
+export function withoutParticle(word: string): string | null {
+  return PARTICLES.includes(word[0]) && word.length - 1 >= 3 ? word.slice(1) : null;
 }
 
 /** Normalised, stemmed words. */

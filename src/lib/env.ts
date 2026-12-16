@@ -78,6 +78,11 @@ const envSchema = z
       (value) => (value === "" ? undefined : value),
       z.string().min(1).default("openai/gpt-oss-120b"),
     ),
+    // For short extraction tasks. A different model has its own free quota at Groq.
+    AI_FAST_MODEL: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().min(1).default("openai/gpt-oss-20b"),
+    ),
     AI_FEATURES: optionalString,
     AI_DAILY_REQUEST_LIMIT: positiveInt(80),
     AI_USER_DAILY_LIMIT: positiveInt(10),

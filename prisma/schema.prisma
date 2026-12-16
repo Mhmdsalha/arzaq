@@ -660,6 +660,17 @@ model ProfileEmbedding {
 
 /// Vectors of search phrases already asked, so a repeated phrase needs no AI call. Only a hash of
 /// the phrase is kept, never the text.
+/// What the AI read from a question (for example the service and quantity in a price question),
+/// so the same question needs no second call. Keyed by a hash; the question text is not kept.
+model AiAnswerCache {
+  key       String    @id
+  feature   AiFeature
+  value     Json
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+}
+
 model SearchQueryEmbedding {
   key       String   @id
   model     String

@@ -17,6 +17,8 @@ export type AiPrompt<T> = {
   schema: z.ZodType<T>;
   maxOutputTokens?: number;
   temperature?: number;
+  /** Use AI_FAST_MODEL instead of AI_TEXT_MODEL: for extraction, not for writing. */
+  fast?: boolean;
   /**
    * A feature's own check on the reply, after Zod. Returns why the reply is rejected, or null.
    * Used, for example, to refuse a profile text with a number the provider never gave.
@@ -55,10 +57,11 @@ export async function generateStructured<T>(
     throw new AiError("disabled");
   }
 
+  const model = prompt.fast ? settings.fastModel : settings.model;
   const usageLogId = await reserveAiRequest({
     userId: options.userId,
     feature: prompt.feature,
-    model: settings.model,
+    model,
     promptVersion: prompt.version,
     dailyRequestLimit: settings.dailyRequestLimit,
     userDailyLimit: settings.userDailyLimit,
@@ -70,7 +73,7 @@ export async function generateStructured<T>(
   try {
     const result = await requestCompletion({
       apiKey: settings.apiKey,
-      model: settings.model,
+      model,
       messages: buildMessages(prompt.instructions, sentInput),
       schema: prompt.schema,
       schemaName: prompt.version.replace(/[^A-Za-z0-9_-]/g, "_"),
