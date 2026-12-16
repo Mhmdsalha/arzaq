@@ -35,6 +35,7 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
           select: {
             title: true,
             bio: true,
+            bioEn: true,
             region: true,
             workMode: true,
             avatarUrl: true,
@@ -83,6 +84,7 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
       select: {
         title: true,
         bio: true,
+        bioEn: true,
         region: true,
         workMode: true,
         avatarUrl: true,
@@ -116,6 +118,7 @@ export async function getProfileByUserId(userId: string): Promise<ProfileEditorD
       storePlan: getEffectiveStorePlan(user),
       title: profile.title ?? "",
       bio: profile.bio ?? "",
+      bioEn: profile.bioEn ?? "",
       region: profile.region,
       workMode: profile.workMode,
       avatarUrl: profile.avatarUrl ?? "",
@@ -141,6 +144,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
   const skillIds = [...new Set(input.skills)];
   const title = input.title?.trim() || null;
   const bio = input.bio?.trim() || null;
+  const bioEn = input.bioEn?.trim() || null;
   const avatarUrl = input.avatarUrl?.trim() || null;
   const whatsapp = input.whatsapp?.trim() || null;
   const showWhatsapp = Boolean(whatsapp && input.showWhatsapp);
@@ -194,6 +198,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
       ? {
           title,
           bio,
+          bioEn,
           workMode: input.workMode,
           isAvailable: input.isAvailable,
           showWhatsapp,
@@ -244,6 +249,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
           ? {
               title,
               bio,
+              bioEn,
               isAvailable: input.isAvailable,
               portfolioUrls,
               ...providerDetails,
@@ -437,6 +443,7 @@ function publicProviderSelect() {
       select: {
         title: true,
         bio: true,
+        bioEn: true,
         avatarUrl: true,
         region: true,
         whatsapp: true,
@@ -509,6 +516,7 @@ function publicProviderCardSelect() {
       select: {
         title: true,
         bio: true,
+        bioEn: true,
         avatarUrl: true,
         region: true,
         whatsapp: true,
@@ -558,6 +566,7 @@ function mapPublicProvider(provider: PublicProviderPayload): ProviderProfile {
     name: provider.name,
     title: profile?.title || "مقدم خدمة",
     bio: profile?.bio || "مقدم خدمة ضمن منصة أرزاق.",
+    bioEn: profile?.bioEn || null,
     avatarUrl: profile?.avatarUrl || fallbackAvatar,
     region: profile?.region ?? "ONLINE",
     skills: profile?.skills.map((item) => item.skill.name) ?? [],
@@ -594,6 +603,7 @@ function mapPublicProviderCard(provider: PublicProviderCardPayload): ProviderPro
     name: provider.name,
     title: profile?.title || "مقدم خدمة",
     bio: profile?.bio || "مقدم خدمة ضمن منصة أرزاق.",
+    bioEn: profile?.bioEn || null,
     avatarUrl: profile?.avatarUrl || fallbackAvatar,
     region: profile?.region ?? "ONLINE",
     skills: profile?.skills.map((item) => item.skill.name) ?? [],

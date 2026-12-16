@@ -15,6 +15,7 @@ export type EditableProfile = {
   storePlan: StorePlan;
   title: string;
   bio: string;
+  bioEn: string;
   region: Region;
   workMode: WorkMode;
   avatarUrl: string;

@@ -191,6 +191,24 @@ describe("Groq client", () => {
     expect(broken).toHaveBeenCalledTimes(2);
   });
 
+  it("asks again once when Groq says the JSON did not validate", async () => {
+    const invalid = () =>
+      Response.json({ error: { code: "json_validate_failed" } }, { status: 400 });
+    const retried = vi
+      .fn()
+      .mockResolvedValueOnce(invalid())
+      .mockResolvedValueOnce(completion({ title: "a", tags: [] }));
+    await expect(request(retried)).resolves.toMatchObject({ data: { title: "a" } });
+
+    const twice = vi.fn().mockResolvedValueOnce(invalid()).mockResolvedValueOnce(invalid());
+    await expect(request(twice)).rejects.toMatchObject({ code: "bad_response" });
+    expect(twice).toHaveBeenCalledTimes(2);
+
+    const otherError = vi.fn(async () => new Response("", { status: 401 }));
+    await expect(request(otherError)).rejects.toMatchObject({ code: "upstream_error" });
+    expect(otherError).toHaveBeenCalledTimes(1);
+  });
+
   it("does not wait out a long 429", async () => {
     const fetchImpl = vi.fn(
       async () => new Response("", { status: 429, headers: { "retry-after": "60" } }),

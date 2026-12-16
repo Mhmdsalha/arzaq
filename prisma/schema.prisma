@@ -201,6 +201,8 @@ model Profile {
   userId          String     @unique
   title           String?
   bio             String?
+  /// Optional English version of the bio, shown under the Arabic one.
+  bioEn           String?
   region          Region
   workMode        WorkMode   @default(BOTH)
   avatarUrl       String?

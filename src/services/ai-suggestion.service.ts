@@ -33,13 +33,12 @@ export type SuggestionDecision =
  * The caller applies the kept output to the site in the same transaction, passed as `tx`.
  */
 export async function decideSuggestion(
-  userId: string,
-  suggestionId: string,
+  { userId, suggestionId, feature }: { userId: string; suggestionId: string; feature: AiFeature },
   choice: SuggestionDecision,
   tx: PrismaTransaction | typeof prisma = prisma,
 ): Promise<{ finalOutput: Prisma.JsonValue | null } | null> {
   const suggestion = await tx.aiSuggestion.findFirst({
-    where: { id: suggestionId, userId, status: "PENDING" },
+    where: { id: suggestionId, userId, feature, status: "PENDING" },
     select: { output: true },
   });
 

@@ -81,7 +81,7 @@ export function ProviderDetailsFields({
         />
       </Field>
 
-      <div className="space-y-2">
+      <div id="serviceAreas" className="scroll-mt-24 space-y-2">
         <p className="text-sm font-medium text-slate-700">مناطق أخرى تخدمها</p>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(regionLabels) as Region[])
@@ -99,7 +99,7 @@ export function ProviderDetailsFields({
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div id="workingDays" className="scroll-mt-24 space-y-2">
         <p className="text-sm font-medium text-slate-700">أيام العمل</p>
         <div className="flex flex-wrap gap-2">
           {dayLabels.map((label, day) => (
