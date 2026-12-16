@@ -1,6 +1,6 @@
 import type { Region } from "@prisma/client";
 
-import { normalizeArabic, STOP_WORDS, stemArabic } from "@/lib/arabic";
+import { normalizeArabic, STOP_WORDS, stemArabic, withoutParticle } from "@/lib/arabic";
 import { onlineTerms, regionTerms, skillTerms, urgentTerms } from "@/services/search/vocabulary";
 
 /** What a search phrase asks for, read with the vocabulary only (no AI). */
@@ -33,11 +33,17 @@ export function queryWords(text: string): string[] {
 
 /** Whether a query word is the vocabulary word, allowing short endings: سباك → سباكه، سباكين. */
 export function wordMatches(queryWord: string, term: string): boolean {
-  if (queryWord === term) {
+  const bare = withoutParticle(queryWord);
+
+  return matchesForm(queryWord, term) || (bare !== null && matchesForm(bare, term));
+}
+
+function matchesForm(word: string, term: string): boolean {
+  if (word === term) {
     return true;
   }
 
-  return term.length >= 4 && queryWord.startsWith(term) && queryWord.length - term.length <= 2;
+  return term.length >= 4 && word.startsWith(term) && word.length - term.length <= 2;
 }
 
 function buildEntries(): Entry[] {

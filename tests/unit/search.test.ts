@@ -29,6 +29,9 @@ describe("Arabic normalisation", () => {
     expect(stemArabic("والنجار")).toBe("نجار");
     expect(stemArabic("الضو")).toBe("الضو");
     expect(searchTokens("للتدريس في البيت")).toEqual(["تدريس", "في", "بيت"]);
+    // A word that only starts with ب or ل keeps it; matching tries it with and without.
+    expect(stemArabic("بلاط")).toBe("بلاط");
+    expect(stemArabic("البلاط")).toBe("بلاط");
   });
 });
 
@@ -64,6 +67,8 @@ describe("reading a search phrase", () => {
     expect(wordMatches("سباكه", "سباك")).toBe(true);
     expect(wordMatches("سب", "سباك")).toBe(false);
     expect(wordMatches("مي", "ميكانيك")).toBe(false);
+    expect(wordMatches("بخانيونس", "خانيونس")).toBe(true);
+    expect(wordMatches("بلاط", "بلاط")).toBe(true);
   });
 
   it("reads a provider's title for skills they did not pick", () => {

@@ -37,6 +37,11 @@ const navLinks = [
     active: (pathname: string) => pathname.startsWith("/providers"),
   },
   {
+    href: "/prices",
+    label: "كم يكلف؟",
+    active: (pathname: string) => pathname.startsWith("/prices"),
+  },
+  {
     href: "/store",
     label: "المتجر",
     active: (pathname: string) => pathname.startsWith("/store"),
@@ -129,7 +134,7 @@ export function PublicNavbar() {
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  "rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950",
+                  "whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 xl:px-4",
                   active && "bg-primary/10 font-bold text-primary-dark",
                   isTransparent && "text-white/85 hover:bg-white/10 hover:text-white",
                   isTransparent && active && "bg-white/15 text-white",

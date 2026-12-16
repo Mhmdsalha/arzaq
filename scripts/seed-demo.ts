@@ -96,8 +96,9 @@ async function main() {
   }
 
   const openJobs = await createOpenJobs(providers, clientIds, categoryIdBySlug);
+  const quotes = await createPastQuotes(providers, clientIds, categoryIdBySlug);
   console.log(
-    `Created ${clientIds.length} clients, ${providers.length} providers, ${reviews} reviews and ${openJobs} open jobs.`,
+    `Created ${clientIds.length} clients, ${providers.length} providers, ${reviews} reviews, ${openJobs} open jobs and ${quotes} past quotes.`,
   );
 }
 
@@ -373,6 +374,90 @@ async function createOpenJobs(
       },
     });
     created += 1;
+  }
+
+  return created;
+}
+
+/**
+ * Past requests that several providers of one service quoted on, so price estimates have prices
+ * from enough different providers. It has its own random sequence and runs last, so everything
+ * created before it, which the search evaluation depends on, stays the same.
+ */
+async function createPastQuotes(
+  providers: Array<{ id: string; skill: { name: string }; region: Region }>,
+  clientIds: string[],
+  categoryIdBySlug: Map<string, string>,
+) {
+  let state = 61_216;
+  const rand = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  const choose = <T>(items: readonly T[]) => items[Math.floor(rand() * items.length)];
+  let created = 0;
+  // Everyone who lists the skill, as their main skill or an extra one.
+  const listed = await prisma.profileSkill.findMany({
+    where: { profile: { userId: { in: providers.map((provider) => provider.id) } } },
+    select: { skill: { select: { name: true } }, profile: { select: { userId: true } } },
+  });
+  const byId = new Map(providers.map((provider) => [provider.id, provider]));
+
+  for (const name of Object.keys(demoServices)) {
+    const service = demoServices[name];
+    const sameSkill = listed
+      .filter((item) => item.skill.name === name)
+      .map((item) => byId.get(item.profile.userId)!);
+    const categoryId = categoryIdBySlug.get(skillCategorySlug(name) ?? "");
+
+    if (sameSkill.length < 2 || !categoryId) {
+      continue;
+    }
+
+    for (let job = 0; job < 4; job += 1) {
+      const bidders = sameSkill.filter(() => rand() < 0.75);
+      const anchor = choose(sameSkill);
+      const work = choose(service.work);
+      const askedAt = new Date(Date.now() - Math.floor(20 + rand() * 300) * 86_400_000);
+
+      if (bidders.length === 0) {
+        continue;
+      }
+
+      await prisma.jobPost.create({
+        data: {
+          code: `DEMO-${randomBytes(4).toString("hex").toUpperCase()}`,
+          title: `مطلوب ${service.title}: ${work}`,
+          description: `أحتاج ${service.title} لـ${work}. أرجو ذكر السعر.`,
+          region: service.workMode === "ONLINE" ? "ONLINE" : anchor.region,
+          workMode: service.workMode,
+          // The client closed the request without hiring anyone.
+          status: "CANCELLED",
+          createdAt: askedAt,
+          authorId: choose(clientIds),
+          categoryId,
+          offers: {
+            create: bidders.map((bidder) => {
+              const [low, high] = service.price;
+              const priceMin = roundPrice(low + rand() * (high - low) * 0.8);
+
+              return {
+                message: `أستطيع ${work}.`,
+                priceMin: String(priceMin),
+                priceMax: String(rand() < 0.5 ? priceMin : roundPrice(priceMin * 1.25)),
+                priceUnit: service.unit,
+                status: "REJECTED" as const,
+                createdAt: askedAt,
+                providerId: bidder.id,
+              };
+            }),
+          },
+        },
+      });
+      created += 1;
+    }
   }
 
   return created;

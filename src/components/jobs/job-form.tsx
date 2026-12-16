@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Save } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { useForm } from "react-hook-form";
@@ -140,6 +141,12 @@ export function JobForm({
               error={errors.budget?.message}
               {...register("budget")}
             />
+            <p className="-mt-2 text-xs text-slate-500 md:col-start-2">
+              لا تعرف السعر؟{" "}
+              <Link href="/prices" target="_blank" className="font-semibold text-primary underline">
+                شاهد الأسعار المعتادة
+              </Link>
+            </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
