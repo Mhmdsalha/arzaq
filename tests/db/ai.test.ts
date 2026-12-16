@@ -23,6 +23,9 @@ function settings(overrides: Partial<AiSettings> = {}): AiSettings {
     dailyRequestLimit: 1_000,
     userDailyLimit: 3,
     timeoutMs: 1_000,
+    geminiApiKey: undefined,
+    embeddingModel: "gemini-embedding-2",
+    searchDailyLimit: 1_000,
     ...overrides,
   };
 }

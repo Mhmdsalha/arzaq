@@ -18,6 +18,10 @@ export type AiSettings = {
   dailyRequestLimit: number;
   userDailyLimit: number;
   timeoutMs: number;
+  /** Gemini, used only for search embeddings. */
+  geminiApiKey: string | undefined;
+  embeddingModel: string;
+  searchDailyLimit: number;
 };
 
 export function aiSettings(source: typeof env = env): AiSettings {
@@ -40,10 +44,18 @@ export function aiSettings(source: typeof env = env): AiSettings {
     dailyRequestLimit: source.AI_DAILY_REQUEST_LIMIT,
     userDailyLimit: source.AI_USER_DAILY_LIMIT,
     timeoutMs: source.AI_TIMEOUT_MS,
+    geminiApiKey: source.GEMINI_API_KEY,
+    embeddingModel: source.AI_EMBEDDING_MODEL,
+    searchDailyLimit: source.AI_SEARCH_DAILY_LIMIT,
   };
 }
 
-/** A feature runs only with a key and when AI_FEATURES lists it. Pages use this to hide AI buttons. */
+/**
+ * A feature runs only with its key and when AI_FEATURES lists it. Pages use this to hide AI
+ * buttons. Search uses the Gemini key; the other features use Groq.
+ */
 export function isAiFeatureEnabled(feature: AiFeature, settings: AiSettings = aiSettings()) {
-  return Boolean(settings.apiKey) && settings.enabledFeatures.has(feature);
+  const key = feature === "SEARCH" ? settings.geminiApiKey : settings.apiKey;
+
+  return Boolean(key) && settings.enabledFeatures.has(feature);
 }

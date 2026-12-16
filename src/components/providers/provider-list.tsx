@@ -3,11 +3,12 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
-import { JobSearch } from "@/components/jobs/job-search";
 import { ProviderCard } from "@/components/providers/provider-card";
 import { ProviderFilters, type ProviderFilterState } from "@/components/providers/provider-filters";
+import { ProviderSearchBox } from "@/components/providers/provider-search-box";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
+import type { SearchUnderstanding } from "@/services/search/provider-search";
 import type { Category, ProviderProfile } from "@/types/marketplace";
 
 export function ProviderList({
@@ -16,12 +17,15 @@ export function ProviderList({
   regions,
   filters,
   pagination,
+  understood,
 }: {
   providers: ProviderProfile[];
   categories: Category[];
   regions: Array<{ value: string; label: string }>;
   filters: ProviderFilterState & { q: string };
   pagination: { page: number; total: number; totalPages: number };
+  /** What search read from the phrase, shown as chips. */
+  understood?: SearchUnderstanding | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -72,10 +76,11 @@ export function ProviderList({
 
       <section id="providers-results" className="scroll-mt-24 space-y-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <JobSearch
+          <ProviderSearchBox
+            key={filters.q}
             value={filters.q}
             onSearch={handleSearch}
-            placeholder="ابحث بالاسم، المهارة أو المجال..."
+            understood={understood}
           />
           <p className="mt-3 text-xs leading-relaxed text-slate-500 sm:text-sm">
             تم العثور على {pagination.total} مقدم خدمة.

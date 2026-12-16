@@ -18,6 +18,9 @@ const settings: AiSettings = {
   dailyRequestLimit: 1_000,
   userDailyLimit: 50,
   timeoutMs: 1_000,
+  geminiApiKey: undefined,
+  embeddingModel: "gemini-embedding-2",
+  searchDailyLimit: 1_000,
 };
 
 const facts: ProfileFacts = {

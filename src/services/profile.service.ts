@@ -1,20 +1,22 @@
 import { Prisma, type Region } from "@prisma/client";
 import { cache } from "react";
 
-import { formatPriceRange, toPriceRange } from "@/constants/prices";
 import { getEffectiveStorePlan } from "@/constants/store-plans";
 import { isDatabaseConnectionError, isDatabaseTemporarilyUnavailable, prisma } from "@/lib/prisma";
 import { sanitizeSearchQuery } from "@/lib/sanitize";
-import { formatWorkingHours, parseWorkingHours } from "@/lib/working-hours";
+import { parseWorkingHours } from "@/lib/working-hours";
 import type { ProfileInput } from "@/schemas/profile.schema";
 import { priceRangeData } from "@/schemas/price.schema";
 import type { ProviderProfile } from "@/types/marketplace";
 import type { ProfileEditorData } from "@/types/profile";
+import {
+  fallbackAvatar,
+  mapProviderDetails,
+  mapPublicProviderCard,
+  publicProviderCardSelect,
+} from "@/services/provider-card";
 
 type UpdateProfileInput = ProfileInput;
-
-const fallbackAvatar =
-  "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80";
 
 export async function getProfileByUserId(userId: string): Promise<ProfileEditorData | null> {
   const [user, skills] = await prisma.$transaction([
@@ -505,57 +507,8 @@ function publicProviderSelect() {
   } satisfies Prisma.UserSelect;
 }
 
-function publicProviderCardSelect() {
-  return {
-    id: true,
-    name: true,
-    storePlan: true,
-    storePlanExpiresAt: true,
-    createdAt: true,
-    profile: {
-      select: {
-        title: true,
-        bio: true,
-        bioEn: true,
-        avatarUrl: true,
-        region: true,
-        whatsapp: true,
-        showWhatsapp: true,
-        portfolioUrls: true,
-        avgRating: true,
-        totalReviews: true,
-        isTrusted: true,
-        priceMin: true,
-        priceMax: true,
-        priceUnit: true,
-        yearsExperience: true,
-        serviceAreas: true,
-        workingHours: true,
-        skills: {
-          select: {
-            skill: {
-              select: {
-                name: true,
-              },
-            },
-          },
-        },
-      },
-    },
-    _count: {
-      select: {
-        offers: { where: { status: "ACCEPTED", jobPost: { status: "COMPLETED" } } },
-      },
-    },
-  } satisfies Prisma.UserSelect;
-}
-
 type PublicProviderPayload = Prisma.UserGetPayload<{
   select: ReturnType<typeof publicProviderSelect>;
-}>;
-
-type PublicProviderCardPayload = Prisma.UserGetPayload<{
-  select: ReturnType<typeof publicProviderCardSelect>;
 }>;
 
 function mapPublicProvider(provider: PublicProviderPayload): ProviderProfile {
@@ -592,52 +545,5 @@ function mapPublicProvider(provider: PublicProviderPayload): ProviderProfile {
       comment: review.comment ?? "",
       createdAt: review.createdAt.toISOString().slice(0, 10),
     })),
-  };
-}
-
-function mapPublicProviderCard(provider: PublicProviderCardPayload): ProviderProfile {
-  const profile = provider.profile;
-
-  return {
-    id: provider.id,
-    name: provider.name,
-    title: profile?.title || "مقدم خدمة",
-    bio: profile?.bio || "مقدم خدمة ضمن منصة أرزاق.",
-    bioEn: profile?.bioEn || null,
-    avatarUrl: profile?.avatarUrl || fallbackAvatar,
-    region: profile?.region ?? "ONLINE",
-    skills: profile?.skills.map((item) => item.skill.name) ?? [],
-    rating: profile?.avgRating ?? 0,
-    reviewsCount: profile?.totalReviews ?? 0,
-    completedJobs: provider._count.offers,
-    isTrusted: profile?.isTrusted ?? false,
-    storePlan: getEffectiveStorePlan(provider),
-    whatsapp: profile?.showWhatsapp ? (profile.whatsapp ?? "") : "",
-    portfolioUrls: profile?.portfolioUrls ?? [],
-    ...mapProviderDetails(profile),
-    portfolio: [],
-    reviews: [],
-  };
-}
-
-function mapProviderDetails(
-  profile: {
-    priceMin: Prisma.Decimal | null;
-    priceMax: Prisma.Decimal | null;
-    priceUnit: ProviderProfile["priceUnit"];
-    yearsExperience: number | null;
-    serviceAreas: Region[];
-    workingHours: Prisma.JsonValue;
-  } | null,
-) {
-  const price = profile ? toPriceRange(profile) : null;
-  const hours = profile ? parseWorkingHours(profile.workingHours) : null;
-
-  return {
-    priceLabel: price ? formatPriceRange(price) : null,
-    priceUnit: price?.unit ?? null,
-    yearsExperience: profile?.yearsExperience ?? null,
-    serviceAreas: profile?.serviceAreas ?? [],
-    workingHoursLabel: hours ? formatWorkingHours(hours) : null,
   };
 }

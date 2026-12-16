@@ -82,6 +82,13 @@ const envSchema = z
     AI_DAILY_REQUEST_LIMIT: positiveInt(80),
     AI_USER_DAILY_LIMIT: positiveInt(10),
     AI_TIMEOUT_MS: positiveInt(15_000),
+    // Search by meaning needs Gemini embeddings, which Groq does not offer.
+    GEMINI_API_KEY: optionalString,
+    AI_EMBEDDING_MODEL: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().min(1).default("gemini-embedding-2"),
+    ),
+    AI_SEARCH_DAILY_LIMIT: positiveInt(600),
     ADMIN_SECRET_PATH: optionalString,
   })
   .superRefine((value, ctx) => {

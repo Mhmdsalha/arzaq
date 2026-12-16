@@ -55,6 +55,19 @@ export function ProviderCard({ provider }: { provider: ProviderProfile }) {
 
       <p className="mt-4 line-clamp-2 text-sm leading-relaxed text-slate-600">{provider.bio}</p>
 
+      {provider.matchReasons?.length ? (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="سبب ظهوره في البحث">
+          {provider.matchReasons.map((reason) => (
+            <li
+              key={reason}
+              className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-primary-dark sm:text-xs"
+            >
+              {reason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       <div className="mt-4 flex flex-wrap gap-2">
         {provider.skills.slice(0, 4).map((skill) => (
           <span
