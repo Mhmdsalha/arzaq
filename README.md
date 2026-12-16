@@ -193,6 +193,7 @@ npm run db:studio           # Open Prisma Studio
 npm run db:migrate          # Run development migrations
 npm run db:deploy           # Apply migrations in production
 npm run db:seed:demo -- --confirm  # 150 demo providers with reviews, for development only
+npm run ai:check            # One test request to Groq with the key in .env
 npm run test:e2e:smoke      # Run the main smoke E2E scenario
 npm run security:audit      # Run npm audit at moderate level
 ```
@@ -216,6 +217,23 @@ GitHub Actions runs the same checks on every pull request.
 `npm run test:e2e` drives a real browser through signup with email verification, posting and approving a job, sending and accepting an offer, and ordering from the store. It starts the built app on port 3200 and a local mail catcher on port 2526, and it empties the database in `E2E_DATABASE_URL` first, so that must be a local database. It uses the installed Edge on Windows and Chrome elsewhere; set `E2E_BROWSER_CHANNEL` to pick another.
 
 `npm run db:seed:demo -- --confirm` fills the database in `.env` with 150 providers, their past jobs and reviews, and 40 open jobs, so search and price features have data to work on. The data is the same on every run. Demo accounts use `@demo.arzaq.test` addresses and cannot log in. Running it again replaces only the demo accounts. It refuses to run when `VERCEL_ENV` or `NODE_ENV` is `production`, but it cannot tell a copy of production from a development database, so point it only at a development database. `npm run test:e2e:smoke` runs the main scenario against the database in `.env` and writes test accounts to it, so never point it at production.
+
+## AI
+
+AI features are off until `GROQ_API_KEY` is set and `AI_FEATURES` lists them, for example `AI_FEATURES="profile-improver"`. Without a key the site works as before. Get a key at [console.groq.com/keys](https://console.groq.com/keys), put it in `.env` locally and in the Vercel project settings for production, and never commit it. `npm run ai:check` sends one made-up sentence to check the key and the model.
+
+Every request goes through `generateStructured` in `src/lib/ai/generate.ts`, which:
+
+- runs only for a feature that is switched on,
+- counts requests in Postgres and refuses past `AI_USER_DAILY_LIMIT` per user or `AI_DAILY_REQUEST_LIMIT` for the whole site in any 24 hours,
+- removes phone numbers, emails and WhatsApp links before sending, and again from the reply,
+- marks user text as data the model must not take instructions from,
+- asks for strict JSON and checks the reply with Zod,
+- logs the feature, prompt version, tokens, time and result in `AiUsageLog`, never the text.
+
+A text the AI writes for a user is stored in `AiSuggestion` and changes nothing until its owner accepts or edits it.
+
+Groq does not keep API inputs or outputs by default. You can also turn on Zero Data Retention under Data Controls in the Groq console.
 
 `package.json` has `overrides` for `nodemailer`, `postcss`, `effect` and `deepmerge-ts`. They replace vulnerable versions that `next-auth`, `next` and `prisma` still ask for. Remove each one when its parent package updates.
 
