@@ -1,0 +1,100 @@
+{"id":1,"split":"tune","query":"إطارات الشباك مكسورة وبدي حدا يصلحها","skill":"ألمنيوم","region":null,"style":"problem"}
+{"id":2,"split":"tune","query":"دروس عربية الشجعيه","skill":"لغة عربية","region":"GAZA_CITY","style":"place"}
+{"id":3,"split":"tune","query":"محتاج حدا يشرحلي كيف أعمل جدول حسابات بالموبايل","skill":"Excel","region":null,"style":"problem"}
+{"id":4,"split":"test","query":"مستعجل! بدّي موقع إلكتروني يطلع اليوم","skill":"تطوير مواقع","region":null,"style":"urgent"}
+{"id":5,"split":"test","query":"أكل بيتى الزوايدة","skill":"طبخ منزلي","region":"CENTRAL","style":"place"}
+{"id":6,"split":"test","query":"دهن شقفه","skill":"دهان","region":null,"style":"short"}
+{"id":7,"split":"test","query":"بحتاج أتعلم كلام إسرائيلي عشان الشغل","skill":"لغة عبرية","region":null,"style":"problem"}
+{"id":8,"split":"test","query":"بدي أتعلم إنجليزي عشان أقدر أشتغل برا","skill":"تدريس لغة إنجليزية","region":null,"style":"problem"}
+{"id":9,"split":"test","query":"نزل ملفات رافح","skill":"تحميل وتنزيل","region":"RAFAH","style":"place"}
+{"id":10,"split":"test","query":"بدي فيديو يتتحرك فيه الشعار للصفحة","skill":"موشن جرافيك","region":null,"style":"problem"}
+{"id":11,"split":"tune","query":"محتاج مصور منتجات فوراً","skill":"تصوير منتجات","region":null,"style":"urgent"}
+{"id":12,"split":"tune","query":"تصوير عرس شجاعية","skill":"تصوير","region":"GAZA_CITY","style":"place"}
+{"id":13,"split":"tune","query":"كتبه محتوى","skill":"كتابة محتوى","region":null,"style":"short"}
+{"id":14,"split":"test","query":"لوغو جديد للمتجر","skill":"رسم رقمي","region":null,"style":"problem"}
+{"id":15,"split":"test","query":"أدوية للبيت ضروري","skill":"توصيل ومشاوير","region":null,"style":"problem"}
+{"id":16,"split":"test","query":"إدارة سوشيال ميديا الزوايدة","skill":"إدارة صفحات التواصل","region":"CENTRAL","style":"place"}
+{"id":17,"split":"test","query":"تقارير مبيعات مش واضحة","skill":"Power BI","region":null,"style":"problem"}
+{"id":18,"split":"test","query":"محتاج محلل بيانات فوراً عندي شغل مهم","skill":"تحليل بيانات","region":null,"style":"urgent"}
+{"id":19,"split":"test","query":"مساعدة افتراضية الرفاح","skill":"مساعد افتراضي","region":"RAFAH","style":"place"}
+{"id":20,"split":"test","query":"صوت للڤيديو","skill":"تعليق صوتي","region":null,"style":"short"}
+{"id":21,"split":"tune","query":"مشكلتي ما بعرف كيف أطور مشروعي التجاري","skill":"استشارات أعمال","region":null,"style":"problem"}
+{"id":22,"split":"tune","query":"بدّي أوصل منتجاتي للناس بس ما عندي طريقة إعلانية","skill":"إعلانات ممولة","region":null,"style":"problem"}
+{"id":23,"split":"tune","query":"كهربا شجعيه","skill":"كهرباء","region":"GAZA_CITY","style":"place"}
+{"id":24,"split":"test","query":"عندي عرض مهم ولا بعرف كيف أرتبه","skill":"إعداد عروض تقديمية","region":null,"style":"problem"}
+{"id":25,"split":"test","query":"يلا مستعجل، لازم أدرس رياضيات للولد قبل الامتحان","skill":"تدريس رياضيات","region":null,"style":"urgent"}
+{"id":26,"split":"test","query":"طاقة شمسية خانيونس","skill":"طاقة شمسية","region":"KHAN_YOUNIS","style":"place"}
+{"id":27,"split":"test","query":"نجره سريعه","skill":"نجارة","region":null,"style":"short"}
+{"id":28,"split":"test","query":"ما بفهم إنجليزي ومحتاج تحسين سريع","skill":"لغة إنجليزية","region":null,"style":"problem"}
+{"id":29,"split":"test","query":"عندي ورق لازم يترجم للإنج","skill":"ترجمة","region":null,"style":"problem"}
+{"id":30,"split":"test","query":"صيانة موبايل الزاوية","skill":"صيانة جوالات","region":"GAZA_CITY","style":"place"}
+{"id":31,"split":"tune","query":"بدّي أبلكيشن جوال يخلّي الزباين يطلبوا أكل من المطعم بسرعة","skill":"تطوير تطبيقات موبايل","region":null,"style":"problem"}
+{"id":32,"split":"tune","query":"يلا بسرعة بدّنا تبليط للبيت برافه، الأرض مكسرة ومحتاجين نصلّحها","skill":"تبليط","region":"RAFAH","style":"urgent"}
+{"id":33,"split":"tune","query":"داتا إدخال سريعة في مخيم شاطئ","skill":"إدخال بيانات","region":"GAZA_CITY","style":"place"}
+{"id":34,"split":"test","query":"مونتج فديو","skill":"مونتاج","region":null,"style":"short"}
+{"id":35,"split":"test","query":"بدي شعري يطلع منسّم ومكياجي يظل ثابت قبل الفرح","skill":"تجميل وعناية","region":null,"style":"problem"}
+{"id":36,"split":"test","query":"محتاج حدا يخلّي أولادي يلعّبوا ويهتموا فيهم بعد المدرسة","skill":"رعاية أطفال","region":null,"style":"problem"}
+{"id":37,"split":"test","query":"تصميم واجهة موقع في حارة البصيلة","skill":"تصميم واجهات UI UX","region":"GAZA_CITY","style":"place"}
+{"id":38,"split":"test","query":"النت مقطوع وما عم يشتغل بالبيت","skill":"شبكات وإنترنت","region":null,"style":"problem"}
+{"id":39,"split":"test","query":"عاجل! بدنا ننظّم عرس صغير ببيتنا بالجبالية","skill":"تنظيم فعاليات","region":"NORTH_GAZA","style":"urgent"}
+{"id":40,"split":"test","query":"عمالة يومية للرفع والنقل في قرارة","skill":"عمالة يومية","region":"KHAN_YOUNIS","style":"place"}
+{"id":41,"split":"tune","query":"بحص ميداني","skill":"بحث ميداني","region":null,"style":"short"}
+{"id":42,"split":"tune","query":"محتاجين أرقام عن عوائض المدارس","skill":"جمع بيانات","region":null,"style":"problem"}
+{"id":43,"split":"tune","query":"ابني ما بفهم بالعلوم","skill":"تدريس علوم","region":null,"style":"problem"}
+{"id":44,"split":"test","query":"تطوير متجر الكتروني شاطئ","skill":"تطوير متاجر إلكترونية","region":"GAZA_CITY","style":"place"}
+{"id":45,"split":"test","query":"ابنتي صعبة بالرياضيات","skill":"تدريس","region":null,"style":"problem"}
+{"id":46,"split":"test","query":"مستعجل، بدنا استبيان بكوبو توول بوكس","skill":"Kobo Toolbox","region":null,"style":"urgent"}
+{"id":47,"split":"test","query":"إدارة قاعدة بيانات بوريج","skill":"إدارة قواعد بيانات","region":"CENTRAL","style":"place"}
+{"id":48,"split":"test","query":"محاسبة سريعة","skill":"محاسبة","region":null,"style":"short"}
+{"id":49,"split":"test","query":"ملف المشروع مش جاهز للنشر","skill":"طباعة وتنسيق ملفات","region":null,"style":"problem"}
+{"id":50,"split":"test","query":"بدنا فيديو للعرس","skill":"تصوير فيديو","region":null,"style":"problem"}
+{"id":51,"split":"tune","query":"محامى شاطر الشجاعية","skill":"استشارات قانونية","region":"GAZA_CITY","style":"place"}
+{"id":52,"split":"tune","query":"النص عندي مليان غلطات بدي حدا يراجع","skill":"تدقيق لغوي","region":null,"style":"problem"}
+{"id":53,"split":"tune","query":"مستعجل! بدي تصاميم سوشيال ميديا لحسابي","skill":"تصميم سوشيال ميديا","region":null,"style":"urgent"}
+{"id":54,"split":"test","query":"خياطة سريعة رفح","skill":"خياطة","region":"RAFAH","style":"place"}
+{"id":55,"split":"test","query":"سباك عطل","skill":"سباكة","region":null,"style":"short"}
+{"id":56,"split":"test","query":"الشقة مليانة غبار ولازم تنظف","skill":"تنظيف","region":null,"style":"problem"}
+{"id":57,"split":"test","query":"الموقع ما بيجيب زوار بدي طريقة تجيب زبائن","skill":"تسويق إلكتروني","region":null,"style":"problem"}
+{"id":58,"split":"test","query":"إدارة مشاريع قراورة","skill":"إدارة مشاريع","region":"KHAN_YOUNIS","style":"place"}
+{"id":59,"split":"test","query":"البوابة الحديدية مكسورة ولازم نصلحها","skill":"حدادة","region":null,"style":"problem"}
+{"id":60,"split":"test","query":"مستعجل موقعي ما بيطلع على جوجل بدي تحسين سيو فوراً","skill":"تحسين محركات البحث SEO","region":null,"style":"urgent"}
+{"id":61,"split":"tune","query":"تطوير وردبريس رصيف","skill":"تطوير ووردبريس","region":"GAZA_CITY","style":"place"}
+{"id":62,"split":"tune","query":"خدمه عملاء","skill":"خدمة عملاء","region":null,"style":"short"}
+{"id":63,"split":"tune","query":"كمبيوتري بطيء وما بيشتغل","skill":"صيانة حواسيب","region":null,"style":"problem"}
+{"id":64,"split":"test","query":"بحاجة لتصميم بوست للحدث","skill":"تصميم جرافيك","region":null,"style":"problem"}
+{"id":65,"split":"test","query":"تصميم شعارات شاطئ","skill":"تصميم شعارات وهوية بصرية","region":"GAZA_CITY","style":"place"}
+{"id":66,"split":"test","query":"موقع إلكتروني مش شغال","skill":"برمجة","region":null,"style":"problem"}
+{"id":67,"split":"test","query":"مستعجل Google Sheets عايز أرتب جدول","skill":"Google Sheets","region":null,"style":"urgent"}
+{"id":68,"split":"test","query":"تمريض منزلي الزاوية","skill":"تمريض منزلي","region":"CENTRAL","style":"place"}
+{"id":69,"split":"test","query":"المنيوم شوب","skill":"ألمنيوم","region":null,"style":"short"}
+{"id":70,"split":"test","query":"محتاج تصحيح واجب اللغة العربية","skill":"لغة عربية","region":null,"style":"problem"}
+{"id":71,"split":"tune","query":"عندي جدول معقد ما بفهم كيف أحسب الأرقام","skill":"Excel","region":null,"style":"problem"}
+{"id":72,"split":"tune","query":"مطور مواقع شغّال للناس في الشاطئ","skill":"تطوير مواقع","region":"GAZA_CITY","style":"place"}
+{"id":73,"split":"tune","query":"محتاج وجبة بيتية للغداء اليوم","skill":"طبخ منزلي","region":null,"style":"problem"}
+{"id":74,"split":"test","query":"مستعجل، بدها صبغ الشقة اليوم","skill":"دهان","region":null,"style":"urgent"}
+{"id":75,"split":"test","query":"دروس عبري في خانيون","skill":"لغة عبرية","region":"KHAN_YOUNIS","style":"place"}
+{"id":76,"split":"test","query":"انجليزي بسرعه","skill":"تدريس لغة إنجليزية","region":null,"style":"short"}
+{"id":77,"split":"test","query":"ما عم بقدر أرفع الملفات على السحابة","skill":"تحميل وتنزيل","region":null,"style":"problem"}
+{"id":78,"split":"test","query":"بدّي فيديو موشن لجذب الزباين","skill":"موشن جرافيك","region":null,"style":"problem"}
+{"id":79,"split":"test","query":"تصوير منتجات في رمل","skill":"تصوير منتجات","region":"GAZA_CITY","style":"place"}
+{"id":80,"split":"test","query":"بدّي صور حلوة لحفلة العيلة","skill":"تصوير","region":null,"style":"problem"}
+{"id":81,"split":"tune","query":"مستعجل بدي محتوى سريع للبلوج","skill":"كتابة محتوى","region":null,"style":"urgent"}
+{"id":82,"split":"tune","query":"رسم ديجيتال شجاعية","skill":"رسم رقمي","region":"GAZA_CITY","style":"place"}
+{"id":83,"split":"tune","query":"مشتريات سريعة","skill":"توصيل ومشاوير","region":null,"style":"short"}
+{"id":84,"split":"test","query":"صفحاتي ما عم بتجيب متابعين","skill":"إدارة صفحات التواصل","region":null,"style":"problem"}
+{"id":85,"split":"test","query":"ما بفهم تقارير المبيعات","skill":"Power BI","region":null,"style":"problem"}
+{"id":86,"split":"test","query":"تحليل بيانات عبسان","skill":"تحليل بيانات","region":"KHAN_YOUNIS","style":"place"}
+{"id":87,"split":"test","query":"ما عندي وقت أرتب إيميلي","skill":"مساعد افتراضي","region":null,"style":"problem"}
+{"id":88,"split":"test","query":"عندي فيديو بدي صوت سريع","skill":"تعليق صوتي","region":null,"style":"urgent"}
+{"id":89,"split":"test","query":"استشارة تجارية بيت حانون","skill":"استشارات أعمال","region":"NORTH_GAZA","style":"place"}
+{"id":90,"split":"test","query":"اعلانات ممولة سريعة","skill":"إعلانات ممولة","region":null,"style":"short"}
+{"id":91,"split":"tune","query":"اللمبة عم تفرقع ما عم تشتغل","skill":"كهرباء","region":null,"style":"problem","note":"place label removed: the phrase names no place"}
+{"id":92,"split":"tune","query":"الشرائح ما عم تتفتح على اللاب","skill":"إعداد عروض تقديمية","region":null,"style":"problem","note":"place label removed: the phrase names no place"}
+{"id":93,"split":"tune","query":"رياضيات خصوصي نصيب","skill":"تدريس رياضيات","region":"CENTRAL","style":"place"}
+{"id":94,"split":"test","query":"اللوح على السطح ما عم يشتغل","skill":"طاقة شمسية","region":null,"style":"problem","note":"place label removed: the phrase names no place"}
+{"id":95,"split":"test","query":"ضروري نجار فوراً لتصليح باب خربان بالكبري","skill":"نجارة","region":"GAZA_CITY","style":"urgent"}
+{"id":96,"split":"test","query":"إنجليزي خصوصي عبسان","skill":"لغة إنجليزية","region":"KHAN_YOUNIS","style":"place"}
+{"id":97,"split":"test","query":"ترجمه عالطاير","skill":"ترجمة","region":null,"style":"short"}
+{"id":98,"split":"test","query":"الموبايل ما بيفتح والشاشة سودة","skill":"صيانة جوالات","region":null,"style":"problem","note":"place label removed: the phrase names no place"}
+{"id":99,"split":"test","query":"التطبيق ما عم يشتغل على الأندرويد","skill":"تطوير تطبيقات موبايل","region":null,"style":"problem","note":"place label removed: the phrase names no place"}
+{"id":100,"split":"test","query":"تبليط أرضيات السرايا","skill":"تبليط","region":"CENTRAL","style":"place"}

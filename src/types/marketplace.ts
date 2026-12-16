@@ -78,4 +78,6 @@ export type ProviderProfile = {
   workingHoursLabel: string | null;
   portfolio: PortfolioItem[];
   reviews: Review[];
+  /** Why a search ranked this provider: «يطابق: سباكة», «في خانيونس». Search results only. */
+  matchReasons?: string[];
 };

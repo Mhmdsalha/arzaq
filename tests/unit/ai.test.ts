@@ -73,17 +73,20 @@ describe("contact details are removed", () => {
 
 describe("feature switches", () => {
   it("is off without a key, and on only for listed features", () => {
-    const off = aiSettings({ ...env, GROQ_API_KEY: undefined, AI_FEATURES: "search" });
-    expect(isAiFeatureEnabled("SEARCH", off)).toBe(false);
+    const off = aiSettings({ ...env, GROQ_API_KEY: undefined, AI_FEATURES: "profile-improver" });
+    expect(isAiFeatureEnabled("PROFILE_IMPROVER", off)).toBe(false);
 
     const on = aiSettings({
       ...env,
       GROQ_API_KEY: "k",
+      GEMINI_API_KEY: undefined,
       AI_FEATURES: " Search , profile-improver,unknown",
     });
-    expect(isAiFeatureEnabled("SEARCH", on)).toBe(true);
     expect(isAiFeatureEnabled("PROFILE_IMPROVER", on)).toBe(true);
     expect(isAiFeatureEnabled("PRICE_ESTIMATOR", on)).toBe(false);
+    // Search runs on Gemini embeddings, so the Groq key alone does not turn it on.
+    expect(isAiFeatureEnabled("SEARCH", on)).toBe(false);
+    expect(isAiFeatureEnabled("SEARCH", { ...on, geminiApiKey: "g" })).toBe(true);
   });
 });
 

@@ -7,7 +7,9 @@ import { createPageMetadata } from "@/lib/seo";
 import { categories } from "@/mock/categories";
 import { regions } from "@/mock/regions";
 import { providerFiltersSchema } from "@/schemas/provider.schema";
+import { getClientIP } from "@/lib/getClientIdentifier";
 import { getPublicProviders } from "@/services/profile.service";
+import { searchProviders } from "@/services/search/provider-search";
 
 export const metadata = createPageMetadata({
   title: "مقدمو الخدمات في غزة",
@@ -37,7 +39,12 @@ export default function ProvidersPage({ searchParams }: { searchParams: SearchPa
 
 async function ProvidersContent({ searchParams }: { searchParams: SearchParams }) {
   const filters = providerFiltersSchema.parse(await searchParams);
-  const { items, ...pagination } = await getPublicProviders(filters);
+  // A phrase goes through smart search; browsing without one keeps the newest first.
+  const search = filters.q
+    ? await searchProviders({ ...filters, q: filters.q }, { clientKey: await getClientIP() })
+    : null;
+  const { items, page, total, totalPages } = search ?? (await getPublicProviders(filters));
+  const understood = search?.understood ?? null;
 
   return (
     <section className="container-responsive py-6 lg:py-8">
@@ -51,7 +58,8 @@ async function ProvidersContent({ searchParams }: { searchParams: SearchParams }
           category: filters.category ?? "all",
           trustedOnly: filters.trustedOnly,
         }}
-        pagination={pagination}
+        pagination={{ page, total, totalPages }}
+        understood={understood}
       />
     </section>
   );

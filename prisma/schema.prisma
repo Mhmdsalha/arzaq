@@ -224,9 +224,10 @@ model Profile {
   yearsExperience Int?
   updatedAt       DateTime   @updatedAt
 
-  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   skills         ProfileSkill[]
   portfolioItems PortfolioItem[]
+  embedding      ProfileEmbedding?
 }
 
 model Category {
@@ -642,4 +643,28 @@ model AiSuggestion {
 
   @@index([userId, feature, createdAt])
   @@index([status])
+}
+
+/// The vector of a provider's profile text, for search by meaning. Rebuilt only when that text
+/// (contentHash) or the embedding model changes.
+model ProfileEmbedding {
+  profileId   String   @id
+  model       String
+  contentHash String
+  /// 4-byte floats, little-endian, at unit length.
+  vector      Bytes
+  updatedAt   DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+/// Vectors of search phrases already asked, so a repeated phrase needs no AI call. Only a hash of
+/// the phrase is kept, never the text.
+model SearchQueryEmbedding {
+  key       String   @id
+  model     String
+  vector    Bytes
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

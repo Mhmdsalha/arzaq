@@ -195,6 +195,8 @@ npm run db:deploy           # Apply migrations in production
 npm run db:seed:demo -- --confirm  # 150 demo providers with reviews, for development only
 npm run ai:check            # One test request to Groq with the key in .env
 npm run eval:profiles       # Profile text prompt on 10 thin profiles, real model
+npm run search:index        # Embed every provider profile now, for search by meaning
+npm run eval:search         # Search on 100 dialect phrases against the demo data
 npm run test:e2e:smoke      # Run the main smoke E2E scenario
 npm run security:audit      # Run npm audit at moderate level
 ```
@@ -226,7 +228,7 @@ AI features are off until `GROQ_API_KEY` is set and `AI_FEATURES` lists them, fo
 Every request goes through `generateStructured` in `src/lib/ai/generate.ts`, which:
 
 - runs only for a feature that is switched on,
-- counts requests in Postgres and refuses past `AI_USER_DAILY_LIMIT` per user or `AI_DAILY_REQUEST_LIMIT` for the whole site in any 24 hours,
+- counts requests in Postgres, per model, and refuses past `AI_USER_DAILY_LIMIT` per user or `AI_DAILY_REQUEST_LIMIT` for the whole site in any 24 hours,
 - removes phone numbers, emails and WhatsApp links before sending, and again from the reply,
 - marks user text as data the model must not take instructions from,
 - asks for strict JSON and checks the reply with Zod,
@@ -236,7 +238,9 @@ A text the AI writes for a user is stored in `AiSuggestion` and changes nothing 
 
 **Profile improver** (`AI_FEATURES="profile-improver"`). On their profile page, providers see a completeness score out of 100, computed in code, and a short question for each missing piece. They can ask for an Arabic and English title and bio written from their saved details. The text is rejected before they see it if it contains a number they never entered. They compare it with their current text, edit it, and accept or reject it. Results on 10 thin profiles, with every text checked by hand, are in [`evals/results/profiles.md`](evals/results/profiles.md).
 
-Groq does not keep API inputs or outputs by default. You can also turn on Zero Data Retention under Data Controls in the Groq console.
+**Smart search** (`AI_FEATURES="search"` and `GEMINI_API_KEY`). People type what they need in their own words, «الحمام بيسرب مي في خانيونس», on the providers page or the home page. Search reads the phrase with a dialect vocabulary (skills, towns down to camps and neighbourhoods, urgency) and compares its meaning with every profile through Gemini embeddings, since Groq has none. The two lists are merged with Reciprocal Rank Fusion, then ranked with rating (corrected for few reviews), region and availability, and each card says why it was chosen: «يطابق: سباكة · في خانيونس · متاح الآن». A profile is embedded again only when its text changes, a repeated phrase never costs a second call, and only a hash of the phrase is kept. Without the key, past the limit or when Gemini fails, search goes on with the vocabulary and keywords. Results against the old search are in [`evals/results/search.md`](evals/results/search.md).
+
+Groq does not keep API inputs or outputs by default. You can also turn on Zero Data Retention under Data Controls in the Groq console. On Gemini's free plan Google may use what is sent to improve its products, so search sends only public profile text and the search phrase, after phone numbers and emails are removed.
 
 `package.json` has `overrides` for `nodemailer`, `postcss`, `effect` and `deepmerge-ts`. They replace vulnerable versions that `next-auth`, `next` and `prisma` still ask for. Remove each one when its parent package updates.
 
