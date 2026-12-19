@@ -6,7 +6,7 @@ type StatusChange = {
   orderId: string;
   from: OrderStatus;
   to: OrderStatus;
-  data?: { disputeReason: string; disputedAt: Date };
+  data?: { disputeReason: string; disputedAt: Date; disputeEvidence: string[] };
 };
 
 /**

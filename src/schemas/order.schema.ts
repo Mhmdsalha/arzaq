@@ -32,9 +32,21 @@ export const disputeOrderSchema = z.object({
     .trim()
     .min(10, "اشرح المشكلة بما لا يقل عن 10 أحرف")
     .max(500, "السبب لا يتجاوز 500 حرف"),
+  evidence: z.array(z.string().trim().min(1)).max(3, "3 صور على الأكثر").default([]),
 });
 
-export type DisputeOrderInput = z.infer<typeof disputeOrderSchema>;
+export const respondToDisputeSchema = z.object({
+  orderId: z.string().trim().min(1, "الطلب غير صحيح"),
+  response: z
+    .string()
+    .trim()
+    .min(10, "اشرح موقفك بما لا يقل عن 10 أحرف")
+    .max(1000, "الرد لا يتجاوز 1000 حرف"),
+  evidence: z.array(z.string().trim().min(1)).max(3, "3 صور على الأكثر").default([]),
+});
+
+export type RespondToDisputeInput = z.input<typeof respondToDisputeSchema>;
+export type DisputeOrderInput = z.input<typeof disputeOrderSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;

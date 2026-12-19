@@ -2,6 +2,7 @@ import { BadgeCheck, BriefcaseBusiness, Clock, MapPin, Star, Wallet } from "luci
 import Image from "next/image";
 
 import { ProviderPortfolio } from "@/components/providers/provider-portfolio";
+import { ProviderReviewSummary } from "@/components/providers/provider-review-summary";
 import { ProviderReviews } from "@/components/providers/provider-reviews";
 import { ReportButton } from "@/components/shared/report-button";
 import { StarRating } from "@/components/shared/star-rating";
@@ -9,9 +10,16 @@ import { WhatsAppButton } from "@/components/shared/whatsapp-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { regionLabels } from "@/constants/regions";
 import { storePlans } from "@/constants/store-plans";
+import type { ReviewSummary } from "@/services/reviews/review-summary";
 import type { ProviderProfile as ProviderProfileType } from "@/types/marketplace";
 
-export function ProviderProfile({ provider }: { provider: ProviderProfileType }) {
+export function ProviderProfile({
+  provider,
+  reviewSummary = null,
+}: {
+  provider: ProviderProfileType;
+  reviewSummary?: ReviewSummary | null;
+}) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
       <article className="space-y-6">
@@ -61,6 +69,7 @@ export function ProviderProfile({ provider }: { provider: ProviderProfileType })
         </Card>
 
         <ProviderPortfolio items={provider.portfolio} links={provider.portfolioUrls ?? []} />
+        {reviewSummary ? <ProviderReviewSummary summary={reviewSummary} /> : null}
         <ProviderReviews reviews={provider.reviews} />
       </article>
 

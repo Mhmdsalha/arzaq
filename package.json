@@ -23,6 +23,7 @@
     "ai:check": "node --env-file-if-exists=.env --import tsx scripts/ai-check.ts",
     "eval:profiles": "node --env-file-if-exists=.env --import tsx scripts/eval-profiles.ts",
     "eval:search": "node --env-file-if-exists=.env --import tsx scripts/eval-search.ts",
+    "eval:summaries": "node --env-file-if-exists=.env --import tsx scripts/eval-summaries.ts",
     "search:index": "node --env-file-if-exists=.env --import tsx scripts/search-index.ts",
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio",

@@ -213,6 +213,9 @@ export async function getAdminStoreOrders({
         status: true,
         contactMethod: true,
         disputeReason: true,
+        disputeEvidence: true,
+        sellerResponse: true,
+        sellerEvidence: true,
         createdAt: true,
         listing: {
           select: {

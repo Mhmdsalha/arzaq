@@ -332,15 +332,28 @@ model Review {
   receiverId String
   jobPostId  String?
 
-  giver    User     @relation("ReviewsGiven", fields: [giverId], references: [id], onDelete: Cascade)
-  receiver User     @relation("ReviewsReceived", fields: [receiverId], references: [id], onDelete: Cascade)
-  jobPost  JobPost? @relation(fields: [jobPostId], references: [id], onDelete: SetNull)
+  giver    User           @relation("ReviewsGiven", fields: [giverId], references: [id], onDelete: Cascade)
+  receiver User           @relation("ReviewsReceived", fields: [receiverId], references: [id], onDelete: Cascade)
+  jobPost  JobPost?       @relation(fields: [jobPostId], references: [id], onDelete: SetNull)
+  insight  ReviewInsight?
 
   @@unique([giverId, jobPostId])
   @@index([giverId])
   @@index([receiverId])
   @@index([receiverId, createdAt])
   @@index([jobPostId])
+}
+
+/// What the AI read in one review comment: the themes it mentions, each with the words that say
+/// so. Counts on the provider's page are added up from these rows, never written by the AI.
+model ReviewInsight {
+  reviewId  String   @id
+  /// The prompt version. Rows from an older version are read again.
+  version   String
+  themes    Json
+  createdAt DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 }
 
 model SavedJob {
@@ -395,21 +408,27 @@ model Listing {
 }
 
 model Order {
-  id            String      @id @default(cuid())
-  quantity      Int         @default(1)
-  totalPrice    Decimal     @db.Decimal(12, 2)
-  note          String?
-  status        OrderStatus @default(PENDING)
-  contactMethod String?
-  address       String?
-  disputeReason String?
-  disputedAt    DateTime?
+  id                String      @id @default(cuid())
+  quantity          Int         @default(1)
+  totalPrice        Decimal     @db.Decimal(12, 2)
+  note              String?
+  status            OrderStatus @default(PENDING)
+  contactMethod     String?
+  address           String?
+  disputeReason     String?
+  disputedAt        DateTime?
+  /// Private storage keys of the buyer's pictures for the dispute.
+  disputeEvidence   String[]    @default([])
+  /// The seller's side of the dispute, given once.
+  sellerResponse    String?
+  sellerRespondedAt DateTime?
+  sellerEvidence    String[]    @default([])
   /// First time the seller confirmed or declined the order. Measures how fast sellers reply.
-  respondedAt   DateTime?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-  listingId     String
-  buyerId       String
+  respondedAt       DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  listingId         String
+  buyerId           String
 
   listing Listing        @relation(fields: [listingId], references: [id], onDelete: Cascade)
   buyer   User           @relation("OrderBuyer", fields: [buyerId], references: [id], onDelete: Cascade)

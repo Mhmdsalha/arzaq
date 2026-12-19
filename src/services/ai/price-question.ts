@@ -45,6 +45,7 @@ export const priceQuestionPrompt: AiPrompt<ReadPriceQuestion> = {
   feature: "PRICE_ESTIMATOR",
   version: "price-question@1",
   fast: true,
+  reasoningEffort: "low",
   temperature: 0,
   maxOutputTokens: 1_500,
   schema: priceQuestionSchema,

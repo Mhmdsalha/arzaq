@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 
-export type UploadFolder = "avatars" | "listings" | "payment-proofs";
+export type UploadFolder = "avatars" | "listings" | "payment-proofs" | "dispute-evidence";
 
 const SAFE_FILE_NAME = /^[A-Za-z0-9-]+\.(?:jpe?g|png|webp)$/;
 

@@ -2,8 +2,11 @@ import type { OrderStatus } from "@prisma/client";
 import Link from "next/link";
 
 import { adminUpdateStoreOrderStatusFormAction } from "@/actions/admin-store.actions";
+import { DisputeSummaryPanel } from "@/components/admin/dispute-summary-panel";
+import { EvidenceLinks } from "@/components/store/dispute-evidence";
 import { getAdminHref } from "@/lib/admin-path";
 import { getAdminStoreOrders } from "@/services/admin-store.service";
+import { getSavedDisputeSummary, loadDisputeFacts } from "@/services/disputes/dispute-summary";
 
 const orderStatusLabels: Record<OrderStatus, string> = {
   PENDING: "بانتظار التأكيد",
@@ -30,6 +33,18 @@ export default async function AdminStoreOrdersPage({
   const status = parseOrderStatus(getParam(params.status));
   const page = Number(getParam(params.page) ?? "1");
   const data = await getAdminStoreOrders({ q, status, page });
+  // Summaries made before, never a new AI call: an admin asks for one with the button.
+  const savedSummaries = new Map(
+    await Promise.all(
+      data.orders
+        .filter((order) => order.disputeReason)
+        .map(async (order) => {
+          const facts = await loadDisputeFacts(order.id);
+
+          return [order.id, facts ? await getSavedDisputeSummary(order.id, facts) : null] as const;
+        }),
+    ),
+  );
   const baseParams = new URLSearchParams();
 
   if (q) baseParams.set("q", q);
@@ -98,9 +113,40 @@ export default async function AdminStoreOrdersPage({
                   {formatDate(order.createdAt)}
                 </p>
                 {order.disputeReason ? (
-                  <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-sm leading-6 text-red-200">
-                    سبب اعتراض المشتري: {order.disputeReason}
-                  </p>
+                  <div className="mt-3 rounded-xl bg-red-500/10 p-3 text-sm leading-6 text-red-200">
+                    <p>سبب اعتراض المشتري: {order.disputeReason}</p>
+                    <EvidenceLinks
+                      orderId={order.id}
+                      side="buyer"
+                      count={order.disputeEvidence.length}
+                      className="text-xs"
+                    />
+                  </div>
+                ) : null}
+                {order.disputeReason ? (
+                  <div className="mt-2 rounded-xl bg-white/5 p-3 text-sm leading-6 text-slate-200">
+                    {order.sellerResponse ? (
+                      <>
+                        <p>رد البائع: {order.sellerResponse}</p>
+                        <EvidenceLinks
+                          orderId={order.id}
+                          side="seller"
+                          count={order.sellerEvidence.length}
+                          className="text-xs"
+                        />
+                      </>
+                    ) : (
+                      <p className="text-slate-400">لم يرد البائع بعد.</p>
+                    )}
+                  </div>
+                ) : null}
+                {order.disputeReason ? (
+                  <DisputeSummaryPanel
+                    // A new seller response gives new facts, so a fresh panel.
+                    key={`${order.id}-${order.sellerResponse ? "answered" : "waiting"}`}
+                    orderId={order.id}
+                    initial={savedSummaries.get(order.id) ?? null}
+                  />
                 ) : null}
               </div>
               <div className="grid gap-2 sm:min-w-64">
