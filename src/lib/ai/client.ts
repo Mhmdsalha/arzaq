@@ -40,6 +40,8 @@ export type CompletionRequest<T> = {
   timeoutMs: number;
   maxOutputTokens?: number;
   temperature?: number;
+  /** How long gpt-oss thinks before answering. Its thinking counts as output tokens. */
+  reasoningEffort?: "low" | "medium" | "high";
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
 };
@@ -118,6 +120,7 @@ export async function requestCompletion<T>(
     messages: request.messages,
     temperature: request.temperature ?? 0.3,
     max_completion_tokens: request.maxOutputTokens ?? 1_200,
+    ...(request.reasoningEffort ? { reasoning_effort: request.reasoningEffort } : {}),
     response_format: {
       type: "json_schema",
       json_schema: {

@@ -3,6 +3,7 @@ import { cache } from "react";
 
 import { getAdminHref } from "@/lib/admin-path";
 import { prisma } from "@/lib/prisma";
+import { isOwnKey } from "@/lib/r2Utils";
 import type { CreateOrderInput } from "@/schemas/order.schema";
 import { changeOrderStatus, takeStock } from "@/services/order-status";
 
@@ -21,6 +22,10 @@ export type DashboardOrderItem = {
   address: string | null;
   disputeReason: string | null;
   disputedAt: Date | null;
+  /** How many pictures each side attached. The pictures open through a protected route. */
+  disputeEvidenceCount: number;
+  sellerResponse: string | null;
+  sellerEvidenceCount: number;
   createdAt: Date;
   listing: {
     id: string;
@@ -263,7 +268,24 @@ export async function cancelOrder(orderId: string, buyerId: string) {
   });
 }
 
-export async function openOrderDispute(orderId: string, buyerId: string, reason: string) {
+/** Keys must be this user's own uploads in the evidence folder, at most three, no repeats. */
+function checkEvidence(keys: string[], userId: string) {
+  const unique = [...new Set(keys)];
+
+  if (unique.length > 3 || unique.some((key) => !isOwnKey(key, "dispute-evidence", userId))) {
+    throw new Error("الصور المرفقة غير صحيحة، ارفعها مرة أخرى");
+  }
+
+  return unique;
+}
+
+export async function openOrderDispute(
+  orderId: string,
+  buyerId: string,
+  reason: string,
+  evidence: string[] = [],
+) {
+  const disputeEvidence = checkEvidence(evidence, buyerId);
   const order = await prisma.order.findFirst({
     where: { id: orderId, buyerId },
     select: {
@@ -296,7 +318,7 @@ export async function openOrderDispute(orderId: string, buyerId: string, reason:
       orderId: order.id,
       from: order.status,
       to: "DISPUTED",
-      data: { disputeReason: reason, disputedAt: new Date() },
+      data: { disputeReason: reason, disputedAt: new Date(), disputeEvidence },
     });
     await tx.notification.createMany({
       data: [
@@ -317,6 +339,89 @@ export async function openOrderDispute(orderId: string, buyerId: string, reason:
   });
 }
 
+/** The seller's side of an open dispute. Given once, before the admins decide. */
+export async function respondToDispute(
+  orderId: string,
+  sellerId: string,
+  response: string,
+  evidence: string[] = [],
+) {
+  const sellerEvidence = checkEvidence(evidence, sellerId);
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, listing: { sellerId } },
+    select: { id: true, status: true, sellerResponse: true, listing: { select: { title: true } } },
+  });
+
+  if (!order) {
+    throw new Error("الطلب غير موجود");
+  }
+
+  if (order.status !== "DISPUTED") {
+    throw new Error("لا يوجد اعتراض مفتوح على هذا الطلب");
+  }
+
+  if (order.sellerResponse) {
+    throw new Error("سبق أن أرسلت ردك على هذا الاعتراض");
+  }
+
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN", deletedAt: null, isBanned: false },
+    select: { id: true },
+  });
+
+  await prisma.$transaction(async (tx) => {
+    const saved = await tx.order.updateMany({
+      where: { id: order.id, status: "DISPUTED", sellerResponse: null },
+      data: { sellerResponse: response, sellerRespondedAt: new Date(), sellerEvidence },
+    });
+
+    if (saved.count === 0) {
+      throw new Error("تغيرت حالة الطلب قبل قليل، حدّث الصفحة وحاول مرة أخرى");
+    }
+
+    await tx.notification.createMany({
+      data: admins.map((admin) => ({
+        userId: admin.id,
+        type: "SYSTEM" as const,
+        message: `رد البائع على اعتراض طلب: ${order.listing.title}`,
+        link: getAdminHref(`/store/orders?status=DISPUTED&q=${order.id}`),
+      })),
+    });
+  });
+}
+
+/**
+ * The storage key of one dispute picture, for the buyer, the seller and admins only. Null for
+ * anyone else, the same as for a picture that does not exist.
+ */
+export async function getDisputeEvidenceKey(
+  orderId: string,
+  side: "buyer" | "seller",
+  index: number,
+  viewer: { userId: string; isAdmin: boolean },
+) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      buyerId: true,
+      disputeEvidence: true,
+      sellerEvidence: true,
+      listing: { select: { sellerId: true } },
+    },
+  });
+
+  if (
+    !order ||
+    !(viewer.isAdmin || viewer.userId === order.buyerId || viewer.userId === order.listing.sellerId)
+  ) {
+    return null;
+  }
+
+  const keys = side === "buyer" ? order.disputeEvidence : order.sellerEvidence;
+
+  return Number.isInteger(index) && index >= 0 ? (keys[index] ?? null) : null;
+}
+
 export const getBuyerOrders = cache(async (buyerId: string): Promise<DashboardOrderItem[]> => {
   const orders = await prisma.order.findMany({
     where: {
@@ -335,6 +440,9 @@ export const getBuyerOrders = cache(async (buyerId: string): Promise<DashboardOr
       address: true,
       disputeReason: true,
       disputedAt: true,
+      disputeEvidence: true,
+      sellerResponse: true,
+      sellerEvidence: true,
       createdAt: true,
       listing: {
         select: {
@@ -376,6 +484,9 @@ export const getBuyerOrders = cache(async (buyerId: string): Promise<DashboardOr
     address: order.address,
     disputeReason: order.disputeReason,
     disputedAt: order.disputedAt,
+    disputeEvidenceCount: order.disputeEvidence.length,
+    sellerResponse: order.sellerResponse,
+    sellerEvidenceCount: order.sellerEvidence.length,
     createdAt: order.createdAt,
     listing: {
       id: order.listing.id,
@@ -416,6 +527,9 @@ export const getReceivedOrders = cache(async (sellerId: string): Promise<Dashboa
       address: true,
       disputeReason: true,
       disputedAt: true,
+      disputeEvidence: true,
+      sellerResponse: true,
+      sellerEvidence: true,
       createdAt: true,
       listing: {
         select: {
@@ -451,6 +565,9 @@ export const getReceivedOrders = cache(async (sellerId: string): Promise<Dashboa
     address: order.address,
     disputeReason: order.disputeReason,
     disputedAt: order.disputedAt,
+    disputeEvidenceCount: order.disputeEvidence.length,
+    sellerResponse: order.sellerResponse,
+    sellerEvidenceCount: order.sellerEvidence.length,
     createdAt: order.createdAt,
     listing: {
       id: order.listing.id,

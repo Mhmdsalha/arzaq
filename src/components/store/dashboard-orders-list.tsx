@@ -9,8 +9,10 @@ import { toast } from "sonner";
 import {
   cancelOrderAction,
   openOrderDisputeAction,
+  respondToDisputeAction,
   updateOrderStatusAction,
 } from "@/actions/order.actions";
+import { EvidenceLinks, EvidencePicker } from "@/components/store/dispute-evidence";
 import { ListingReviewButton } from "@/components/store/listing-review-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -114,9 +116,26 @@ function OrderCard({ order, mode }: { order: DashboardOrderItem; mode: "buyer" |
             <p className="mt-2 text-sm leading-6 text-slate-500">العنوان: {order.address}</p>
           ) : null}
           {order.disputeReason ? (
-            <p className="mt-3 rounded-2xl bg-red-50 p-3 text-sm leading-6 text-red-700">
-              سبب الاعتراض: {order.disputeReason}
-            </p>
+            <div className="mt-3 rounded-2xl bg-red-50 p-3 text-sm leading-6 text-red-700">
+              <p>سبب الاعتراض: {order.disputeReason}</p>
+              <EvidenceLinks
+                orderId={order.id}
+                side="buyer"
+                count={order.disputeEvidenceCount}
+                className="text-xs"
+              />
+            </div>
+          ) : null}
+          {order.sellerResponse ? (
+            <div className="mt-2 rounded-2xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
+              <p>رد البائع: {order.sellerResponse}</p>
+              <EvidenceLinks
+                orderId={order.id}
+                side="seller"
+                count={order.sellerEvidenceCount}
+                className="text-xs"
+              />
+            </div>
           ) : null}
         </div>
 
@@ -147,6 +166,9 @@ function OrderCard({ order, mode }: { order: DashboardOrderItem; mode: "buyer" |
             )
           ) : null}
           {mode === "buyer" && canDispute(order) ? <DisputeForm orderId={order.id} /> : null}
+          {mode === "seller" && order.status === "DISPUTED" && !order.sellerResponse ? (
+            <RespondForm orderId={order.id} />
+          ) : null}
           {mode === "seller" ? (
             <SellerActions order={order} isPending={isPending} onUpdate={update} />
           ) : null}
@@ -159,11 +181,12 @@ function OrderCard({ order, mode }: { order: DashboardOrderItem; mode: "buyer" |
 function DisputeForm({ orderId }: { orderId: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [evidence, setEvidence] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
 
   function submit() {
     startTransition(async () => {
-      const result = await openOrderDisputeAction({ orderId, reason });
+      const result = await openOrderDisputeAction({ orderId, reason, evidence });
       showResult(result);
 
       if (result.ok) {
@@ -192,6 +215,7 @@ function DisputeForm({ orderId }: { orderId: string }) {
           className="min-h-24 rounded-xl border border-slate-200 p-3 text-base font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
       </label>
+      <EvidencePicker keys={evidence} onChange={setEvidence} disabled={isPending} />
       <Button type="button" className="h-10" disabled={isPending} onClick={submit}>
         {isPending ? <Loader2 className="size-4 animate-spin" /> : null}
         إرسال الاعتراض
@@ -204,6 +228,41 @@ function DisputeForm({ orderId }: { orderId: string }) {
         onClick={() => setIsOpen(false)}
       >
         تراجع
+      </Button>
+    </div>
+  );
+}
+
+/** The seller's side of the dispute, sent once to the admins. */
+function RespondForm({ orderId }: { orderId: string }) {
+  const [response, setResponse] = useState("");
+  const [evidence, setEvidence] = useState<string[]>([]);
+  const [isPending, startTransition] = useTransition();
+
+  function submit() {
+    startTransition(async () => {
+      showResult(await respondToDisputeAction({ orderId, response, evidence }));
+    });
+  }
+
+  return (
+    <div className="grid gap-2 rounded-2xl border border-red-100 bg-red-50/40 p-3">
+      <label className="grid gap-1 text-sm font-semibold text-slate-700">
+        ردك على الاعتراض
+        <span className="text-xs font-normal text-slate-500">
+          يصل للإدارة مع سبب المشتري، ويمكن إرساله مرة واحدة.
+        </span>
+        <textarea
+          value={response}
+          onChange={(event) => setResponse(event.target.value)}
+          maxLength={1000}
+          className="min-h-24 rounded-xl border border-slate-200 bg-white p-3 text-base font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+        />
+      </label>
+      <EvidencePicker keys={evidence} onChange={setEvidence} disabled={isPending} />
+      <Button type="button" className="h-10" disabled={isPending} onClick={submit}>
+        {isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+        إرسال الرد
       </Button>
     </div>
   );

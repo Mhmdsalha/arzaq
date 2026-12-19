@@ -24,6 +24,7 @@ export type AuditAction =
   | "UPDATE_ORDER_STATUS"
   | "CANCEL_ORDER"
   | "DISPUTE_ORDER"
+  | "RESPOND_DISPUTE"
   | "ACCEPT_OFFER"
   | "REJECT_OFFER"
   | "WITHDRAW_OFFER"

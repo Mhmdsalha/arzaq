@@ -19,6 +19,8 @@ export type AiPrompt<T> = {
   temperature?: number;
   /** Use AI_FAST_MODEL instead of AI_TEXT_MODEL: for extraction, not for writing. */
   fast?: boolean;
+  /** "low" for extraction: less thinking leaves room for the answer and is faster. */
+  reasoningEffort?: "low" | "medium" | "high";
   /**
    * A feature's own check on the reply, after Zod. Returns why the reply is rejected, or null.
    * Used, for example, to refuse a profile text with a number the provider never gave.
@@ -80,6 +82,7 @@ export async function generateStructured<T>(
       timeoutMs: settings.timeoutMs,
       maxOutputTokens: prompt.maxOutputTokens,
       temperature: prompt.temperature,
+      reasoningEffort: prompt.reasoningEffort,
       fetchImpl: options.fetchImpl,
       sleep: options.sleep,
     });

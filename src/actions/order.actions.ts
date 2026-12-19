@@ -12,16 +12,19 @@ import {
   cancelOrderSchema,
   createOrderSchema,
   disputeOrderSchema,
+  respondToDisputeSchema,
   updateOrderStatusSchema,
   type CancelOrderInput,
   type CreateOrderInput,
   type DisputeOrderInput,
+  type RespondToDisputeInput,
   type UpdateOrderStatusInput,
 } from "@/schemas/order.schema";
 import {
   cancelOrder,
   createOrder,
   openOrderDispute,
+  respondToDispute,
   updateOrderStatus,
 } from "@/services/order.service";
 
@@ -180,6 +183,7 @@ export async function openOrderDisputeAction(input: DisputeOrderInput): Promise<
       parsed.data.orderId,
       session.user.id,
       sanitizeText(parsed.data.reason),
+      parsed.data.evidence,
     );
     revalidatePath("/dashboard/orders");
     revalidatePath("/dashboard/store");
@@ -205,4 +209,46 @@ function sanitizeCreateOrderInput(input: CreateOrderInput): CreateOrderInput {
     note: sanitizeText(input.note ?? ""),
     address: sanitizeText(input.address ?? ""),
   };
+}
+
+export async function respondToDisputeAction(
+  input: RespondToDisputeInput,
+): Promise<OrderActionResult> {
+  const session = await auth();
+
+  if (!session?.user?.id) {
+    return { ok: false, message: "يجب تسجيل الدخول أولاً" };
+  }
+
+  const parsed = respondToDisputeSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "حدث خطأ، حاول مرة أخرى",
+    };
+  }
+
+  try {
+    await requireNotBanned();
+    await respondToDispute(
+      parsed.data.orderId,
+      session.user.id,
+      sanitizeText(parsed.data.response),
+      parsed.data.evidence,
+    );
+    revalidatePath("/dashboard/store");
+    logAudit("RESPOND_DISPUTE", {
+      userId: session.user.id,
+      entityType: "Order",
+      entityId: parsed.data.orderId,
+    });
+
+    return { ok: true, message: "وصل ردك للإدارة" };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "حدث خطأ، حاول مرة أخرى",
+    };
+  }
 }

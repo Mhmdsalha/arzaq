@@ -97,7 +97,26 @@ export async function uploadListingImage(file: File) {
 }
 
 /** Returns the storage key. Payment proofs are private, so there is no public URL. */
-export async function uploadPaymentProofImage(file: File) {
+export function uploadPaymentProofImage(file: File) {
+  return uploadPrivateImage(file, "/api/upload/payment-proof", {
+    tooLarge: "حجم إشعار الدفع بعد الضغط يجب ألا يتجاوز 1MB",
+    failed: "تعذر رفع إشعار الدفع، حاول مرة أخرى",
+  });
+}
+
+/** A picture for a store order dispute. Private: only the buyer, seller and admins see it. */
+export function uploadDisputeEvidenceImage(file: File) {
+  return uploadPrivateImage(file, "/api/upload/dispute-evidence", {
+    tooLarge: "حجم الصورة بعد الضغط يجب ألا يتجاوز 1MB",
+    failed: "تعذر رفع الصورة، حاول مرة أخرى",
+  });
+}
+
+async function uploadPrivateImage(
+  file: File,
+  endpoint: string,
+  messages: { tooLarge: string; failed: string },
+) {
   await validateListingFile(file);
   const compressedFile = await compressBrowserImage(file, "listing", {
     maxSizeMB: 0.95,
@@ -107,14 +126,14 @@ export async function uploadPaymentProofImage(file: File) {
   });
 
   if (compressedFile.size > MAX_COMPRESSED_LISTING_BYTES) {
-    throw new Error("حجم إشعار الدفع بعد الضغط يجب ألا يتجاوز 1MB");
+    throw new Error(messages.tooLarge);
   }
 
   const csrfToken = await getCsrfToken();
   const formData = new FormData();
   formData.append("file", compressedFile, normalizedFileName(compressedFile));
 
-  const response = await fetch("/api/upload/payment-proof", {
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       "x-csrf-token": csrfToken,
@@ -128,7 +147,7 @@ export async function uploadPaymentProofImage(file: File) {
   }>;
 
   if (!response.ok || !data.key) {
-    throw new Error(data.error ?? "تعذر رفع إشعار الدفع، حاول مرة أخرى");
+    throw new Error(data.error ?? messages.failed);
   }
 
   return data.key;

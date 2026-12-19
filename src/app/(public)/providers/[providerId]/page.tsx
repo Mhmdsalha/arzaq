@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { ProviderProfile } from "@/components/providers/provider-profile";
 import { JsonLd } from "@/components/shared/json-ld";
 import { PageHeader } from "@/components/shared/page-header";
 import { absoluteUrl, createPageMetadata, truncateDescription } from "@/lib/seo";
 import { getPublicProviderById } from "@/services/profile.service";
+import { getReviewSummary, readNewReviews } from "@/services/reviews/review-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +44,14 @@ export default async function ProviderPage({
   if (!provider) {
     redirect("/providers");
   }
+
+  const { summary: reviewSummary, unread } = await getReviewSummary(provider.id);
+
+  if (unread > 0) {
+    // New reviews are read after this response, and show in the summary on a later visit.
+    after(() => readNewReviews(provider.id));
+  }
+
   const providerJsonLd = {
     "@context": "https://schema.org",
     "@type": "Person",
@@ -70,7 +80,7 @@ export default async function ProviderPage({
         breadcrumbs={[{ label: "مقدمو الخدمات", href: "/providers" }, { label: provider.name }]}
       />
       <section className="container py-8">
-        <ProviderProfile provider={provider} />
+        <ProviderProfile provider={provider} reviewSummary={reviewSummary} />
       </section>
     </main>
   );
