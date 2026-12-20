@@ -4,6 +4,7 @@ import { ProfileForm } from "@/components/profile/profile-form";
 import { ProfileImprover } from "@/components/profile/profile-improver";
 import { ProviderVerificationCard } from "@/components/profile/provider-verification-card";
 import { isAiFeatureEnabled } from "@/lib/ai/config";
+import { currentAiSettings } from "@/lib/ai/switches";
 import { auth } from "@/lib/auth";
 import { scoreProfile } from "@/lib/profile-score";
 import { getPendingSuggestion } from "@/services/ai-suggestion.service";
@@ -32,7 +33,7 @@ export default async function DashboardProfilePage() {
   }
 
   const isProvider = data.profile.accountType === "PROVIDER";
-  const aiEnabled = isProvider && isAiFeatureEnabled("PROFILE_IMPROVER");
+  const aiEnabled = isProvider && isAiFeatureEnabled("PROFILE_IMPROVER", await currentAiSettings());
   const pending = aiEnabled
     ? await getPendingSuggestion(session.user.id, "PROFILE_IMPROVER")
     : null;

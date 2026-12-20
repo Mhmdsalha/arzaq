@@ -3,7 +3,8 @@ import { createHash } from "crypto";
 import type { PriceUnit, Region } from "@prisma/client";
 
 import { AiError } from "@/lib/ai/client";
-import { aiSettings, type AiSettings, isAiFeatureEnabled } from "@/lib/ai/config";
+import { type AiSettings, isAiFeatureEnabled } from "@/lib/ai/config";
+import { currentAiSettings } from "@/lib/ai/switches";
 import { generateStructured } from "@/lib/ai/generate";
 import { normalizeArabic } from "@/lib/arabic";
 import { prisma } from "@/lib/prisma";
@@ -43,7 +44,7 @@ export async function answerPriceQuestion(
   question: string,
   options: Options,
 ): Promise<PriceAnswer> {
-  const settings = options.settings ?? aiSettings();
+  const settings = options.settings ?? (await currentAiSettings());
   const vocabulary = parseQuery(question);
   const read = isAiFeatureEnabled("PRICE_ESTIMATOR", settings)
     ? await readQuestion(question, settings, options)

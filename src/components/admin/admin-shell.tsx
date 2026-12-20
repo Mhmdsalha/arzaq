@@ -41,6 +41,9 @@ export function AdminShell({
             <AdminNavLink href={href("/store")} pathname={pathname}>
               المتجر
             </AdminNavLink>
+            <AdminNavLink href={href("/ai")} pathname={pathname}>
+              الذكاء الاصطناعي
+            </AdminNavLink>
             <AdminNavLink href={href("/audit")} pathname={pathname}>
               التدقيق
             </AdminNavLink>

@@ -17,6 +17,8 @@ export type AiSettings = {
   /** For prompts that only extract data, such as reading a price question. */
   fastModel: string;
   enabledFeatures: ReadonlySet<AiFeature>;
+  /** Paused by an admin from the AI page; see switches.ts. */
+  pausedFeatures?: ReadonlySet<AiFeature>;
   dailyRequestLimit: number;
   userDailyLimit: number;
   timeoutMs: number;
@@ -54,11 +56,13 @@ export function aiSettings(source: typeof env = env): AiSettings {
 }
 
 /**
- * A feature runs only with its key and when AI_FEATURES lists it. Pages use this to hide AI
+ * A feature runs only with its key, when AI_FEATURES lists it and no admin paused it. Pages use this to hide AI
  * buttons. Search uses the Gemini key; the other features use Groq.
  */
 export function isAiFeatureEnabled(feature: AiFeature, settings: AiSettings = aiSettings()) {
   const key = feature === "SEARCH" ? settings.geminiApiKey : settings.apiKey;
 
-  return Boolean(key) && settings.enabledFeatures.has(feature);
+  return (
+    Boolean(key) && settings.enabledFeatures.has(feature) && !settings.pausedFeatures?.has(feature)
+  );
 }
