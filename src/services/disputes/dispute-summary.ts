@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 
-import { aiSettings, type AiSettings } from "@/lib/ai/config";
+import { type AiSettings } from "@/lib/ai/config";
+import { currentAiSettings } from "@/lib/ai/switches";
 import { generateStructured } from "@/lib/ai/generate";
 import { prisma } from "@/lib/prisma";
 import {
@@ -89,7 +90,7 @@ export async function summarizeDispute(
 
   const { data } = await generateStructured(disputeSummaryPrompt, facts, {
     userId: adminId,
-    settings: options.settings ?? aiSettings(),
+    settings: options.settings ?? (await currentAiSettings()),
     fetchImpl: options.fetchImpl,
   });
   const key = cacheKey(orderId, facts);

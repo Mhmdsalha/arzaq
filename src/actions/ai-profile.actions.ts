@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { AiError, type AiErrorCode } from "@/lib/ai/client";
 import { isAiFeatureEnabled } from "@/lib/ai/config";
+import { currentAiSettings } from "@/lib/ai/switches";
 import { auth } from "@/lib/auth";
 import { requireNotBanned } from "@/lib/authGuards";
 import { sanitizeText } from "@/lib/sanitize";
@@ -41,7 +42,7 @@ export async function suggestProfileTextAction(notes: string): Promise<SuggestRe
     return { ok: false, message: "يجب تسجيل الدخول أولاً" };
   }
 
-  if (!isAiFeatureEnabled("PROFILE_IMPROVER")) {
+  if (!isAiFeatureEnabled("PROFILE_IMPROVER", await currentAiSettings())) {
     return { ok: false, message: errorMessages.disabled };
   }
 

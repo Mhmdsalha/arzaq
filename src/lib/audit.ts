@@ -50,7 +50,9 @@ export type AuditAction =
   | "UPDATE_STORE_PLAN"
   | "CREATE_STORE_PLAN_PAYMENT"
   | "APPROVE_STORE_PLAN_PAYMENT"
-  | "REJECT_STORE_PLAN_PAYMENT";
+  | "REJECT_STORE_PLAN_PAYMENT"
+  | "PAUSE_AI_FEATURE"
+  | "RESUME_AI_FEATURE";
 
 export function logAudit(
   action: AuditAction,

@@ -3,7 +3,8 @@ import { createHash } from "crypto";
 import type { Region } from "@prisma/client";
 
 import { AiError } from "@/lib/ai/client";
-import { aiSettings, type AiSettings, isAiFeatureEnabled } from "@/lib/ai/config";
+import { type AiSettings, isAiFeatureEnabled } from "@/lib/ai/config";
+import { currentAiSettings } from "@/lib/ai/switches";
 import { bytesToVector, dot, embedTexts, vectorToBytes } from "@/lib/ai/embeddings";
 import { reserveAiRequest } from "@/lib/ai/quota";
 import { redactContactInfo } from "@/lib/ai/redact";
@@ -57,7 +58,7 @@ export async function searchProviders(
     return empty;
   }
 
-  const settings = options.settings ?? aiSettings();
+  const settings = options.settings ?? (await currentAiSettings());
   const aiEnabled = isAiFeatureEnabled("SEARCH", settings);
 
   try {

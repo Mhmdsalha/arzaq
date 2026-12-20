@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { AiError } from "@/lib/ai/client";
-import { aiSettings, type AiSettings, isAiFeatureEnabled } from "@/lib/ai/config";
+import { type AiSettings, isAiFeatureEnabled } from "@/lib/ai/config";
+import { currentAiSettings } from "@/lib/ai/switches";
 import { generateStructured } from "@/lib/ai/generate";
 import { prisma } from "@/lib/prisma";
 import {
@@ -89,7 +90,7 @@ export async function readNewReviews(
   receiverId: string,
   options: { settings?: AiSettings; fetchImpl?: typeof fetch } = {},
 ): Promise<number> {
-  const settings = options.settings ?? aiSettings();
+  const settings = options.settings ?? (await currentAiSettings());
 
   if (
     !isAiFeatureEnabled("REVIEW_SUMMARY", settings) ||

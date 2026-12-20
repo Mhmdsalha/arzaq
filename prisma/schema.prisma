@@ -640,6 +640,15 @@ model AiUsageLog {
   @@index([userId, createdAt])
 }
 
+/// An admin's pause of one AI feature. AI_FEATURES says what may run; this stops it without a
+/// redeploy. No row means not paused.
+model AiFeatureSwitch {
+  feature     AiFeature @id
+  paused      Boolean   @default(false)
+  updatedById String?
+  updatedAt   DateTime  @updatedAt
+}
+
 /// A text the AI proposed. Nothing is published until its owner accepts or edits it.
 model AiSuggestion {
   id            String             @id @default(cuid())

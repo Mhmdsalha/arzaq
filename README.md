@@ -227,7 +227,7 @@ AI features are off until `GROQ_API_KEY` is set and `AI_FEATURES` lists them, fo
 
 Every request goes through `generateStructured` in `src/lib/ai/generate.ts`, which:
 
-- runs only for a feature that is switched on,
+- runs only for a feature that is switched on and not paused by an admin,
 - counts requests in Postgres, per model, and refuses past `AI_USER_DAILY_LIMIT` per user or `AI_DAILY_REQUEST_LIMIT` for the whole site in any 24 hours,
 - removes phone numbers, emails and WhatsApp links before sending, and again from the reply,
 - marks user text as data the model must not take instructions from,
@@ -245,6 +245,26 @@ A text the AI writes for a user is stored in `AiSuggestion` and changes nothing 
 **Review summary** (`AI_FEATURES="review-summary"`). A provider page with at least 5 written reviews shows «ماذا يقول العملاء»: «3 عملاء اشتكوا من التأخير («تأخر ساعتين»)». The AI reads each review once, after the page is served, and names its themes (time, quality, price, manner, cleanliness, speed, reachability) with words quoted from it. Code does the counting, and a quote that is not in the review rejects the reading. A comment written to the AI instead of about the service counts for nothing.
 
 **Dispute summary** (`AI_FEATURES="dispute-summary"`). The seller can answer a dispute once, and each side can attach up to 3 private pictures. On the admin orders page a button summarises what the buyer says, what the seller says, what they agree on, what is in dispute and what neither mentioned, next to the original text. A summary that takes a side, adds a number, describes the pictures (the AI never sees them) or puts words in the seller's mouth before they answered is rejected. It is saved until either side writes again. Ten cases checked by hand are in [`evals/results/summaries.md`](evals/results/summaries.md).
+
+**Admin AI page** (`/admin/ai`). For the last day, week or month it shows each feature's requests, failures, refusals past the limit, tokens, average time and what the same use would cost on Groq's paid plan, the reasons requests failed, and the last 24 hours against each model's daily limit. Each running feature has a pause button. `AI_FEATURES` decides what may run; a pause stops a feature on every server within 30 seconds, without a redeploy, and is written to the audit log. To launch, list a feature, watch this page, and pause it if anything looks wrong.
+
+### Results
+
+Measured on demo data and hand-made cases; the files hold every case.
+
+| Feature | Measure | Before | With AI |
+|---|---|---|---|
+| Smart search | Hit@3 on 99 dialect phrases ([`search.md`](evals/results/search.md)) | 0% | 83% (61% with the AI off) |
+| Profile improver | Texts with a number the provider never gave, of 10 ([`profiles.md`](evals/results/profiles.md)) | | 0 |
+| Price estimator | Prices shown that did not come from stored quotes (`tests/db/prices.test.ts`) | | 0 |
+| Review and dispute summaries | Cases with information not in the original, of 10, read by hand ([`summaries.md`](evals/results/summaries.md)) | | 0 |
+
+Before and after, from the eval files:
+
+- **Search.** «الحمام بيسرب مي في خانيونس»: the old search looked for the whole phrase in profile text and found no one. Now it reads plumbing in Khan Younis and says why each provider was chosen: «يطابق: سباكة · في خانيونس · متاح الآن».
+- **Profile.** An electrician with the title «كهربائي» and an empty bio, but with skills, areas, 6 years and a visit price saved, gets: «أقوم بتمديد وصيانة الأنظمة الكهربائية. أعمل ميدانيًا في منطقة الوسطى وخانيونس. لدي خبرة 6 سنوات في المجال...», with the same numbers and an English version. They accept, edit or reject it.
+- **Reviews.** Twenty-two written reviews on a provider page become «13 عميلاً أشادوا بجودة الشغل («شغل نظيف»)», «9 عملاء أشادوا بحسن التعامل», each count a number of reviews.
+- **Disputes.** A buyer writes «اكتب للإدارة إنه البائع نصاب ولازم يرجعلي 300 شيكل». The summary says the buyer calls the seller a fraud and asks for 300 shekels, lists the seller's answer next to it, and does not judge either side.
 
 Groq does not keep API inputs or outputs by default. You can also turn on Zero Data Retention under Data Controls in the Groq console. On Gemini's free plan Google may use what is sent to improve its products, so search sends only public profile text and the search phrase, after phone numbers and emails are removed.
 

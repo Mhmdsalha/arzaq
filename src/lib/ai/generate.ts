@@ -2,7 +2,8 @@ import type { AiFeature } from "@prisma/client";
 import type { z } from "zod";
 
 import { AiError, requestCompletion } from "@/lib/ai/client";
-import { aiSettings, isAiFeatureEnabled, type AiSettings } from "@/lib/ai/config";
+import { isAiFeatureEnabled, type AiSettings } from "@/lib/ai/config";
+import { currentAiSettings } from "@/lib/ai/switches";
 import { buildMessages } from "@/lib/ai/messages";
 import { reserveAiRequest } from "@/lib/ai/quota";
 import { redactDeep } from "@/lib/ai/redact";
@@ -53,7 +54,7 @@ export async function generateStructured<T>(
   input: unknown,
   options: GenerateOptions,
 ): Promise<AiResult<T>> {
-  const settings = options.settings ?? aiSettings();
+  const settings = options.settings ?? (await currentAiSettings());
 
   if (!isAiFeatureEnabled(prompt.feature, settings) || !settings.apiKey) {
     throw new AiError("disabled");
