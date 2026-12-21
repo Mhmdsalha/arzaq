@@ -184,44 +184,11 @@ Node.js 22.12 or newer.
 
 ```bash
 npm install
-cp .env.example .env      # then fill in the values below
+cp .env.example .env      # then fill in the values
 npm run db:generate
 npm run db:migrate
 npm run db:seed           # categories and skills; an admin only if ADMIN_EMAIL and ADMIN_PASSWORD are set
 npm run dev               # http://localhost:3000
-```
-
-The main variables:
-
-```env
-DATABASE_URL=""
-DATABASE_URL_UNPOOLED=""   # optional, recommended for migrations
-NEXTAUTH_SECRET=""         # or AUTH_SECRET
-NEXTAUTH_URL="http://localhost:3000"
-NEXT_PUBLIC_SITE_URL="http://localhost:3000"
-
-UPSTASH_REDIS_REST_URL=""
-UPSTASH_REDIS_REST_TOKEN=""
-
-CLOUDFLARE_ACCOUNT_ID=""
-CLOUDFLARE_R2_ACCESS_KEY_ID=""
-CLOUDFLARE_R2_SECRET_ACCESS_KEY=""
-CLOUDFLARE_R2_BUCKET_NAME=""
-CLOUDFLARE_R2_PUBLIC_URL=""
-NEXT_PUBLIC_R2_PUBLIC_URL=""
-
-EMAIL_PROVIDER="smtp"
-SMTP_HOST="smtp.gmail.com"
-SMTP_PORT="587"
-SMTP_SECURE="false"
-SMTP_USER=""
-SMTP_PASSWORD=""           # a Gmail App Password, not the account password
-EMAIL_FROM="Arzaq <your-email@gmail.com>"
-
-# AI, all optional. Without a key the site works without AI.
-GROQ_API_KEY=""            # https://console.groq.com/keys
-GEMINI_API_KEY=""          # search by meaning only
-AI_FEATURES="profile-improver,search,price-estimator,review-summary,dispute-summary"
 ```
 
 Never commit `.env`. `npm run ai:check` sends one made-up sentence to check the Groq key and model.
